@@ -1035,54 +1035,13 @@
   function isParticipantLocked(p) { return !!p && evalOfParticipant(p).locked; }
 
   function renderStatus() {
-    var nowMs = state.nowMs;
-    var firstStart = WEEK_WINDOWS[0].startMs;
-    var lastDeadline = WEEK_WINDOWS[WEEK_WINDOWS.length - 1].deadlineMs;
-    var box = $('weekInfo');
-    box.textContent = '';
-
-    var chip = el('span', 'week-chip');
-    var text = el('span', 'week-text');
-
-    if (nowMs < firstStart) {
-      var dleft = Math.ceil((firstStart - nowMs) / 86400000);
-      chip.classList.add('soft');
-      chip.textContent = '개강 전';
-      text.innerHTML = '';
-      text.appendChild(document.createTextNode('2027년 1월 2일(토) 1강 시작 · 개강까지 '));
-      var bD = el('b', null, 'D-' + dleft);
-      text.appendChild(bD);
-      box.appendChild(chip);
-      box.appendChild(text);
-    } else if (nowMs > lastDeadline) {
-      chip.classList.add('done');
-      chip.textContent = '과정 종료';
-      text.textContent = '49강 과정이 끝났어요 · 최종 결과를 확인하세요';
-      box.appendChild(chip);
-      box.appendChild(text);
-    } else {
-      var cur = null;
-      for (var i = 0; i < WEEKS.length; i++) { if (nowMs <= WEEK_WINDOWS[i].deadlineMs) { cur = WEEKS[i]; break; } }
-      if (cur) {
-        var ww = WEEK_WINDOWS[cur.no - 1];
-        chip.textContent = cur.no + '주차 진행 중';
-        text.textContent = '';
-        text.appendChild(document.createTextNode(weekRangeLabel(cur) + ' · 목표 누적 '));
-        text.appendChild(el('b', null, cur.goal + '강'));
-        text.appendChild(document.createTextNode(' · '));
-        var dl = el('span', 'deadline', '마감 ' + weekDeadlineLabel(cur));
-        text.appendChild(dl);
-        text.appendChild(document.createTextNode(' · 남은 시간 '));
-        text.appendChild(el('b', null, humanLeft(ww.deadlineMs - nowMs)));
-        box.appendChild(chip);
-        box.appendChild(text);
-      }
-    }
-
-    // 내 현황
+    // 상단 헤더 안 '내 현황' 알약만 갱신한다.
+    // (예전 상태 바의 주차 안내 줄·범례는 삭제 — 주차 정보는 표의 주차 띠에 그대로 있음)
     var my = $('myStatus');
     var mp = myParticipant();
-    if (!mp) { my.hidden = true; my.textContent = ''; return; }
+    if (!mp) { my.hidden = true; my.textContent = ''; my.removeAttribute('title'); return; }
+    var nowMs = state.nowMs;
+    var firstStart = WEEK_WINDOWS[0].startMs;
     var ev = evalOfParticipant(mp);
     my.hidden = false;
     my.className = 'my-status';
@@ -1135,6 +1094,7 @@
         my.appendChild(document.createTextNode(' — 최종 완강까지 ' + Math.max(0, cw.goal - cw.cum) + '강 더'));
       }
     }
+    my.title = my.textContent;
   }
 
   function buildCell(p, n, meta, meId) {
@@ -1146,25 +1106,21 @@
     td.dataset.lecture = n;
 
     if (chk) {
+      // 사진(썸네일)은 표에 그리지 않는다 — ✓ 와 인증 날짜만. 누르면 원본 사진 크게 보기 모달.
       var ms = parseTime(chk.certified_at);
       var lbl = shortYmd(kstYmd(ms));
-      var btn = el('button', 'shot');
+      var btn = el('button', 'shot done');
       btn.type = 'button';
       btn.dataset.pid = p.id;
       btn.dataset.lecture = n;
       btn.dataset.kind = 'view';
-      var img = document.createElement('img');
-      img.alt = '';
-      img.loading = 'lazy';
-      img.draggable = false;
-      img.src = chk.thumb_data;
-      btn.appendChild(img);
       var ck = el('span', 'shot-check');
       ck.innerHTML = ICON_CHECK;
+      ck.setAttribute('aria-hidden', 'true');
       btn.appendChild(ck);
       btn.appendChild(el('span', 'shot-date', lbl));
-      btn.title = p.nickname + ' · ' + n + '강 · ' + lbl + ' 인증';
-      btn.setAttribute('aria-label', p.nickname + ' ' + n + '강 인증샷 · ' + lbl + ' 인증 · 크게 보기');
+      btn.title = p.nickname + ' · ' + n + '강 · ' + lbl + ' 인증 · 눌러서 크게 보기';
+      btn.setAttribute('aria-label', p.nickname + ' ' + n + '강 인증 완료 · ' + lbl + ' 인증 · 눌러서 사진 크게 보기');
       td.appendChild(btn);
     } else if (isMe && !locked) {
       var add = el('button', 'shot empty');
@@ -1198,16 +1154,29 @@
       meta[p.id] = { ev: evalOfParticipant(p), map: m };
     });
 
+    // 열 폭 고정(왼쪽 날짜·강좌 열 + 닉네임 열 + 남는 폭을 흡수하는 빈 칸)
+    var colgroup = el('colgroup');
+    colgroup.appendChild(el('col', 'col-lecture'));
+    list.forEach(function () { colgroup.appendChild(el('col', 'col-p')); });
+    colgroup.appendChild(el('col', 'col-fill'));
+    table.appendChild(colgroup);
+
     var thead = el('thead');
     var htr = el('tr');
 
     var corner = el('th', 'corner');
     corner.scope = 'col';
+    corner.title = '칸을 눌러 인증샷 등록 · 완료된 칸(✓)을 누르면 사진 크게 보기 · 내 칸은 맨 앞에';
     corner.appendChild(el('span', 'corner-top', '날짜 · 강좌 ↓ (49강)'));
     var cm = el('span', 'corner-main');
     cm.appendChild(document.createTextNode('닉네임 '));
     cm.appendChild(el('span', 'arrow', '→'));
     corner.appendChild(cm);
+    var dReset = el('button', 'link demo-reset', '데모 초기화');
+    dReset.id = 'demoReset';
+    dReset.type = 'button';
+    dReset.hidden = isRemote();
+    corner.appendChild(dReset);
     htr.appendChild(corner);
 
     list.forEach(function (p) {
@@ -1238,6 +1207,9 @@
       th.setAttribute('aria-label', p.nickname + ' · ' + cnt + '/49강' + (ev.locked ? ' · 완강 실패' : (ev.bypassed ? ' · 관리자 잠금 해제' : '')));
       htr.appendChild(th);
     });
+    var fillHead = el('th', 'fill-head');
+    fillHead.setAttribute('aria-hidden', 'true');
+    htr.appendChild(fillHead);
     thead.appendChild(htr);
     table.appendChild(thead);
 
@@ -1247,7 +1219,7 @@
       var bl = el('td', 'band-label', w.no + '주차');
       band.appendChild(bl);
       var bi = el('td', 'band-info');
-      bi.colSpan = list.length;
+      bi.colSpan = list.length + 1;
       bi.appendChild(document.createTextNode(weekRangeLabel(w)));
       if (w.note) bi.appendChild(el('span', 'band-note', w.note));
       bi.appendChild(el('span', 'band-goal', weekRuleText(w) + ' · 마감 ' + weekDeadlineLabel(w)));
@@ -1261,6 +1233,7 @@
 
         var lth = el('th', 'lecture');
         lth.scope = 'row';
+        lth.title = n + '강 · ' + info.title;
         var top = el('div', 'lec-top');
         top.appendChild(el('span', 'lec-date', shortYmd(info.ymd)));
         var dowCls = info.dow === 0 ? ' sun' : (info.dow === 6 ? ' sat' : '');
@@ -1276,6 +1249,9 @@
         for (var j = 0; j < list.length; j++) {
           row.appendChild(buildCell(list[j], n, meta, meId));
         }
+        var fillCell = el('td', 'fill-cell');
+        fillCell.setAttribute('aria-hidden', 'true');
+        row.appendChild(fillCell);
         tbody.appendChild(row);
       }
     });
@@ -2408,14 +2384,15 @@
     });
     $('btnLock').addEventListener('click', function () { lockOut(''); });
 
-    $('demoReset').addEventListener('click', function () {
-      try { localStorage.removeItem(KEYS.demoRoom); } catch (e) { /* ignore */ }
-      setMe(null);
-      refreshRoom().then(function () { toast('데모 데이터를 처음 상태로 되돌렸어요.'); })
-        .catch(function (err) { toast(errMessage(err, '초기화하지 못했어요.'), 'error'); });
-    });
-
     $('grid').addEventListener('click', function (e) {
+      // 데모 초기화(코너의 링크) — 표를 다시 그릴 때마다 새로 만들어지므로 여기서 위임 처리한다
+      if (e.target && e.target.closest && e.target.closest('#demoReset')) {
+        try { localStorage.removeItem(KEYS.demoRoom); } catch (e2) { /* ignore */ }
+        setMe(null);
+        refreshRoom().then(function () { toast('데모 데이터를 처음 상태로 되돌렸어요.'); })
+          .catch(function (err) { toast(errMessage(err, '초기화하지 못했어요.'), 'error'); });
+        return;
+      }
       var btn = e.target && e.target.closest ? e.target.closest('.shot') : null;
       if (!btn) return;
       var pid = btn.dataset.pid;

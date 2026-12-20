@@ -8,7 +8,7 @@
 <meta name="theme-color" content="#f4f0e6">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="manifest" href="manifest.json">
-<link rel="stylesheet" href="styles.css?v=5">
+<link rel="stylesheet" href="styles.css?v=6">
 </head>
 <body>
 
@@ -64,6 +64,7 @@
         <p class="brand-sub">[22개정] 2026 한끝 역사 ①-1 (비상교육) · 49강 필기인증 · 2/23 완강</p>
       </div>
     </div>
+    <div id="myStatus" class="my-status" hidden></div>
     <div class="top-actions">
       <button id="btnMe" class="btn me-btn" type="button">내 닉네임</button>
       <button id="btnAdd" class="btn" type="button">닉네임 추가</button>
@@ -78,16 +79,6 @@
       </button>
     </div>
   </header>
-
-  <section class="statusbar" aria-live="polite">
-    <div id="weekInfo" class="week-info"></div>
-    <div id="myStatus" class="my-status" hidden></div>
-    <div id="legend" class="legend">
-      <span class="legend-item"><i class="dot dot-me"></i>내 칸은 맨 앞에</span>
-      <span class="legend-item">칸을 눌러 인증샷 등록 · 날짜 자동 기록</span>
-      <button id="demoReset" class="link demo-reset" type="button" hidden>데모 초기화</button>
-    </div>
-  </section>
 
   <section class="notes-panel" id="notesPanel" aria-label="메세지">
     <button id="notesToggle" class="notes-toggle" type="button" aria-expanded="false" aria-controls="notesBody">
@@ -237,7 +228,7 @@
 <input type="file" id="fileInput" accept="image/*" hidden>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-<script src="config.js?v=5"></script>
-<script src="app.js?v=5"></script>
+<script src="config.js?v=6"></script>
+<script src="app.js?v=6"></script>
 </body>
 </html>
