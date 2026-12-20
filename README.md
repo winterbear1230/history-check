@@ -91,6 +91,27 @@
 - **안드로이드(Chrome)** — 주소창 `⋮` → `앱 설치` 또는 `홈 화면에 추가`
 - **아이폰(Safari)** — `공유` → `홈 화면에 추가`
 
+### 4) 관리자 기능 추가 (한 번만, 나중에 해도 됨)
+
+1. Supabase `SQL Editor > New query` 에 **`supabase-admin.sql` 전체**를 붙여넣습니다.
+2. 맨 끝의 `select private.hc_set_admin_passcode('여기에_관리자_비밀번호_입력');` 에서
+   따옴표 안을 **관리자 비밀번호**로 바꾸고 **RUN** 합니다.
+   - 기존 닉네임·인증샷·메세지는 그대로 유지됩니다. (여러 번 실행해도 안전)
+   - 이 파일·화면 코드·README 어디에도 실제 관리자 비밀번호를 적지 않습니다. DB에는 bcrypt 해시로만 저장됩니다.
+3. 앱 오른쪽 위 **⚙️** 버튼을 눌러 관리자 비밀번호를 한 번 입력하면, 그 브라우저는 다음부터 비번 없이 관리자 화면이 열립니다.
+   (`관리자 로그아웃`을 누르면 그 기억을 지웁니다.)
+4. 관리자 화면에서 할 수 있는 일: 참여자별 **잠금 예외 해제 / 다시 규칙 적용**, **개인 비번 재설정**, **닉네임 삭제**(인증샷·메세지 포함), **메세지 삭제**.
+
+> `supabase-admin.sql` 을 아직 실행하지 않았으면 ⚙️ 를 눌러도 안내 문구만 나오고, 기존 기능에는 영향이 없습니다.
+
+### 5) 자동 로그인
+
+- 공용 비밀번호와 내 닉네임·개인 비밀번호를 이 기기(`localStorage`)에 기억해 두어, 새로고침·재접속 때
+  서버(`hc_login_participant`)로 다시 확인한 뒤 자동으로 입장·로그인합니다.
+- 저장된 비밀번호가 바뀌어 실패한 경우에만 조용히 로그인 창을 띄웁니다.
+- 오른쪽 위 **🔒 잠금** 버튼은 자동 로그인 정보까지 모두 지웁니다. (공용 기기에서 꼭 누르세요)
+  닉네임 로그아웃은 닉네임 기억만 지우고 공용 비밀번호 기억은 남깁니다.
+
 ## 설정 전: 로컬 미리보기(데모) 모드
 
 `config.js` 의 두 값이 비어 있으면 **이 기기의 브라우저(localStorage)에만 저장하는 데모 모드**로 동작합니다.
@@ -114,10 +135,11 @@
 | 화면(HTML·CSS·JS·아이콘) | 이 GitHub 저장소 / GitHub Pages |
 | 참여자 닉네임·개인 비밀번호 해시 | Supabase `public.hc_participants` (bcrypt) |
 | 인증샷(자동 압축 이미지 + 썸네일 + 인증 시각) | Supabase `public.hc_checks` |
-| 응원 포스트잇 메모(글·작성자·시각) | Supabase `public.hc_notes` |
-| 공용 비밀번호 해시 | Supabase `private.hc_room_secrets` (bcrypt) |
+| 응원 포스트잇(메세지) (글·작성자·시각) | Supabase `public.hc_notes` |
+| 공용 비밀번호 해시 · 관리자 비밀번호 해시 | Supabase `private.hc_room_secrets` (bcrypt) |
 | 로그인한 내 닉네임(이 탭) | 브라우저 `sessionStorage` |
-| 공용 비밀번호 기억(이 기기) | 브라우저 `localStorage` — 공용 기기에서는 **잠금** 버튼으로 지우세요 |
+| 자동 로그인(닉네임·개인 비번 기억, 이 기기) | 브라우저 `localStorage` — 공용 기기에서는 **🔒 잠금** 버튼으로 지우세요 |
+| 관리자 로그인 기억(이 기기) | 브라우저 `localStorage` — 관리자 모달의 **관리자 로그아웃**으로 지웁니다 |
 
 ### 보안
 
@@ -140,10 +162,16 @@
 | `public.hc_delete_shot(p_passcode, p_nickname, p_pw, p_lecture_no, p_room_id)` | 삭제 (잠금 재검증) |
 | `public.hc_list_notes(p_passcode, p_room_id)` | 응원 포스트잇 전체 읽기 (공용 비번만 통과하면 누구나) |
 | `public.hc_add_note(p_passcode, p_nickname, p_pw, p_body, p_room_id)` | 응원 포스트잇 작성 (내 닉네임 + 개인 비번, 1~120자) |
-| `public.hc_delete_note(p_passcode, p_nickname, p_pw, p_note_id, p_room_id)` | 응원 포스트잇 삭제 (본인이 쓴 메모만) |
+| `public.hc_delete_note(p_passcode, p_nickname, p_pw, p_note_id, p_room_id)` | 메세지 삭제 (본인이 쓴 것만) |
+| `public.hc_admin_login(p_passcode, p_admin_pw, p_room_id)` | 관리자 비밀번호 확인 (`supabase-admin.sql`) |
+| `public.hc_admin_toggle_unlock(p_passcode, p_admin_pw, p_participant_id, p_bypass, p_room_id)` | 잠금 예외 해제 / 다시 규칙 적용 |
+| `public.hc_admin_reset_pw(p_passcode, p_admin_pw, p_participant_id, p_new_pw, p_room_id)` | 참여자 개인 비번 재설정 |
+| `public.hc_admin_delete_participant(p_passcode, p_admin_pw, p_participant_id, p_room_id)` | 참여자 삭제 (인증샷·메세지 포함) |
+| `public.hc_admin_delete_note(p_passcode, p_admin_pw, p_note_id, p_room_id)` | 메세지 삭제 (관리자) |
 
 내부(비공개) 도우미: `private.hc_check_room`, `private.hc_weeks`, `private.hc_is_locked`,
-`private.hc_week_report`, `private.hc_auth_participant`, `private.hc_set_room_passcode`
+`private.hc_week_report`, `private.hc_auth_participant`, `private.hc_set_room_passcode`,
+`private.hc_check_admin`, `private.hc_set_admin_passcode`
 
 ## 파일
 
@@ -154,6 +182,7 @@
 | `app.js` | 동작 전체 (주간 판정 로직, 이미지 압축, 응원 포스트잇, Supabase RPC, 데모 저장소) |
 | `config.js` | Supabase URL · anon 키 설정 (공용 비밀번호는 넣지 않음) |
 | `supabase-setup.sql` | 표·함수·권한·공용 비밀번호 설정 SQL |
+| `supabase-admin.sql` | 관리자 기능(잠금 예외 해제·비번 재설정·삭제) 추가 SQL — 기존 위에 덧씌워 실행 |
 | `manifest.json` · `icon*.png` · `icon.svg` | 홈 화면 앱(PWA) 아이콘·설정 |
 | `README.md` | 이 문서 |
 

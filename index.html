@@ -8,7 +8,7 @@
 <meta name="theme-color" content="#f4f0e6">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="manifest" href="manifest.json">
-<link rel="stylesheet" href="styles.css?v=3">
+<link rel="stylesheet" href="styles.css?v=5">
 </head>
 <body>
 
@@ -70,16 +70,14 @@
       <button id="btnRefresh" class="btn icon-btn" type="button" title="새로고침" aria-label="새로고침">
         <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 5v6h-6"/></svg>
       </button>
+      <button id="btnAdmin" class="btn icon-btn" type="button" title="관리자" aria-label="관리자">
+        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1.03 1.56V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1.11-1.56 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.56-1.03H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.65 8.86a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06c.5.5 1.2.66 1.87.34A1.7 1.7 0 0 0 10.04 3V3a2 2 0 1 1 4 0v.09c0 .68.4 1.28 1.03 1.56.67.32 1.37.16 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87c.28.62.88 1.03 1.56 1.03H21a2 2 0 1 1 0 4h-.09c-.68 0-1.28.4-1.51 1.03z"/></svg>
+      </button>
       <button id="btnLock" class="btn icon-btn" type="button" title="잠금" aria-label="잠금">
         <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
       </button>
     </div>
   </header>
-
-  <div class="notice-bar" role="note">
-    <span class="notice-strong">설연휴 2/6~2/9 제외 · 2/23(화) 완강</span>
-    <span class="notice-rest">2027-01-02(토) 1강 시작 ~ 49강 · 주 5회 이상(설연휴 낀 5·6주차는 4회) 또는 누적 목표 달성 시 통과</span>
-  </div>
 
   <section class="statusbar" aria-live="polite">
     <div id="weekInfo" class="week-info"></div>
@@ -91,9 +89,9 @@
     </div>
   </section>
 
-  <section class="notes-panel" id="notesPanel" aria-label="응원 포스트잇">
+  <section class="notes-panel" id="notesPanel" aria-label="메세지">
     <button id="notesToggle" class="notes-toggle" type="button" aria-expanded="false" aria-controls="notesBody">
-      <span class="notes-toggle-title"><span class="notes-emoji" aria-hidden="true">💌</span> 응원 포스트잇 <span id="notesCount" class="notes-count">0</span></span>
+      <span class="notes-toggle-title"><span class="notes-emoji" aria-hidden="true">💌</span> 메세지 <span id="notesCount" class="notes-count">0</span></span>
       <span id="notesPeek" class="notes-peek"></span>
       <span class="notes-chevron" aria-hidden="true">▾</span>
     </button>
@@ -198,12 +196,48 @@
       <button id="viewerDeleteYes" type="button" class="btn danger">지우기</button>
     </div>
   </div>
+
+  <!-- 관리자 -->
+  <div id="sheetAdmin" class="modal admin" role="dialog" aria-modal="true" aria-labelledby="adminTitle" hidden>
+    <div class="admin-head">
+      <h2 id="adminTitle" class="sheet-title">관리자</h2>
+      <button id="adminLogout" type="button" class="btn ghost danger-text admin-logout" hidden>관리자 로그아웃</button>
+    </div>
+
+    <form id="adminLoginForm" class="form" autocomplete="off" novalidate>
+      <p class="sheet-desc">관리자 비밀번호를 입력하면 잠금 예외 해제·비번 재설정·삭제를 할 수 있어요. 이 브라우저에서는 다음부터 비번 없이 바로 열려요.</p>
+      <label class="field">
+        <span class="field-label">관리자 비밀번호</span>
+        <input id="adminPw" type="password" maxlength="40" placeholder="관리자 비밀번호" autocomplete="current-password" required>
+      </label>
+      <p id="adminError" class="form-error" role="alert"></p>
+      <div class="sheet-actions">
+        <button type="button" class="btn ghost" data-close>닫기</button>
+        <button id="adminSubmit" type="submit" class="btn primary">관리자로 열기</button>
+      </div>
+    </form>
+
+    <div id="adminPanel" class="admin-panel" hidden>
+      <p class="admin-note">바꾼 내용은 서버에 바로 저장돼요. 모두에게 바로 반영됩니다.</p>
+      <section class="admin-section">
+        <h3 class="admin-h">참여자 <span id="adminPeopleCount" class="admin-count">0</span></h3>
+        <div id="adminPeople" class="admin-list"></div>
+      </section>
+      <section class="admin-section">
+        <h3 class="admin-h">메세지 <span id="adminNotesCount" class="admin-count">0</span></h3>
+        <div id="adminNotes" class="admin-list"></div>
+      </section>
+      <div class="sheet-actions">
+        <button type="button" class="btn ghost" data-close>닫기</button>
+      </div>
+    </div>
+  </div>
 </div>
 
 <input type="file" id="fileInput" accept="image/*" hidden>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-<script src="config.js?v=3"></script>
-<script src="app.js?v=3"></script>
+<script src="config.js?v=5"></script>
+<script src="app.js?v=5"></script>
 </body>
 </html>

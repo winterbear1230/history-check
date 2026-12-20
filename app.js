@@ -29,6 +29,8 @@
     unlocked: 'hc.v1.unlocked',
     pass: 'hc.v1.pass',
     me: 'hc.v1.me',
+    autoMe: 'hc.v1.autoMe',
+    admin: 'hc.v1.admin',
     lastNick: 'hc.v1.lastNick',
     notesOpen: 'hc.v1.notesOpen',
     demoRoom: 'hc.v1.demo.room'
@@ -38,6 +40,9 @@
   // 평문은 코드 어디에도 없습니다. (SHA-256("hc-demo-v1:" + 입력값))
   var DEMO_PASS_SALT = 'hc-demo-v1:';
   var DEMO_PASS_HASH = 'b80399d6c6b140837e07c818ba0282acc59afc9b0b096978c7f62f39143fdd2b';
+  // 데모 모드 전용 관리자 비번 확인용 해시 (SHA-256("hc-admin-demo-v1:" + 입력값)) — 평문 없음
+  var DEMO_ADMIN_SALT = 'hc-admin-demo-v1:';
+  var DEMO_ADMIN_HASH = 'e391466e5b63b2003133707c62887f836c2cd9f61c44806a18d1774cb6fb382c';
   var DEMO_VERSION = 2;
   var LIMITS = { imageChars: 900000, thumbChars: 60000, clientImageChars: 800000, clientThumbChars: 55000 };
 
@@ -419,6 +424,30 @@
       return rpc('hc_delete_note', {
         p_passcode: pass, p_room_id: ROOM_ID, p_nickname: nickname, p_pw: pw, p_note_id: noteId
       });
+    },
+    /* ---------- 관리자 (supabase-admin.sql) ---------- */
+    adminLogin: function (pass, adminPw) {
+      return rpc('hc_admin_login', { p_passcode: pass, p_admin_pw: adminPw, p_room_id: ROOM_ID }).then(function (v) { return v === true; });
+    },
+    adminToggleUnlock: function (pass, adminPw, participantId, bypass) {
+      return rpc('hc_admin_toggle_unlock', {
+        p_passcode: pass, p_admin_pw: adminPw, p_participant_id: participantId, p_bypass: !!bypass, p_room_id: ROOM_ID
+      });
+    },
+    adminResetPw: function (pass, adminPw, participantId, newPw) {
+      return rpc('hc_admin_reset_pw', {
+        p_passcode: pass, p_admin_pw: adminPw, p_participant_id: participantId, p_new_pw: newPw, p_room_id: ROOM_ID
+      });
+    },
+    adminDeleteParticipant: function (pass, adminPw, participantId) {
+      return rpc('hc_admin_delete_participant', {
+        p_passcode: pass, p_admin_pw: adminPw, p_participant_id: participantId, p_room_id: ROOM_ID
+      });
+    },
+    adminDeleteNote: function (pass, adminPw, noteId) {
+      return rpc('hc_admin_delete_note', {
+        p_passcode: pass, p_admin_pw: adminPw, p_note_id: noteId, p_room_id: ROOM_ID
+      });
     }
   };
 
@@ -705,7 +734,7 @@
             server_now: new Date(demoNowMs()).toISOString(),
             participants: room.participants.map(function (p) {
               return {
-                id: p.id, nickname: p.nickname, created_at: p.created_at,
+                id: p.id, nickname: p.nickname, created_at: p.created_at, bypass: !!p.bypass,
                 checks: checksOf(room, p.id).map(function (c) {
                   return {
                     lecture_no: c.lecture_no, certified_at: c.certified_at,
@@ -765,7 +794,7 @@
           var p = authP(room, nickname, pw);
           if (!(lectureNo >= 1 && lectureNo <= 49)) throw new ApiError(400, null, '강좌 번호가 올바르지 않아요.');
           var ev = evaluateParticipant(checksOf(room, p.id), demoNowMs());
-          if (ev.locked) throw new ApiError(400, null, '완강 실패로 잠긴 계정이라 더는 인증할 수 없어요.');
+          if (ev.locked && !p.bypass) throw new ApiError(400, null, '완강 실패로 잠긴 계정이라 더는 인증할 수 없어요.');
           if (String(image).length > LIMITS.imageChars) throw new ApiError(400, null, '사진이 너무 커요. 조금 더 작게 줄여 주세요.');
           if (String(thumb).length > LIMITS.thumbChars) throw new ApiError(400, null, '썸네일이 너무 커요.');
           var nowIso = new Date(demoNowMs()).toISOString();
@@ -794,14 +823,14 @@
           var room = loadRoom();
           var p = authP(room, nickname, pw);
           var ev = evaluateParticipant(checksOf(room, p.id), demoNowMs());
-          if (ev.locked) throw new ApiError(400, null, '완강 실패로 잠긴 계정이라 인증샷을 바꿀 수 없어요.');
+          if (ev.locked && !p.bypass) throw new ApiError(400, null, '완강 실패로 잠긴 계정이라 인증샷을 바꿀 수 없어요.');
           var before = room.checks.length;
           room.checks = room.checks.filter(function (c) { return !(c.participant_id === p.id && c.lecture_no === lectureNo); });
           saveRoom(room);
           return Promise.resolve({ deleted: room.checks.length < before });
         } catch (err) { return Promise.reject(err); }
       },
-      /* ---------- 응원 포스트잇 (잠긴 닉네임도 읽기·쓰기 가능) ---------- */
+      /* ---------- 메세지 (잠긴 닉네임도 읽기·쓰기 가능) ---------- */
       listNotes: function () {
         try {
           var room = loadRoom();
@@ -820,7 +849,7 @@
           var p = authP(room, nickname, pw);
           var text = String(body == null ? '' : body).trim().replace(/\s+/g, ' ');
           if (text.length < 1 || text.length > 120) {
-            throw new ApiError(400, null, '응원 메모는 1~120자로 적어 주세요.');
+            throw new ApiError(400, null, '메세지는 1~120자로 적어 주세요.');
           }
           var n = { id: demoUid(), participant_id: p.id, body: text, created_at: new Date(demoNowMs()).toISOString() };
           room.notes = (room.notes || []).concat([n]);
@@ -836,6 +865,67 @@
           room.notes = (room.notes || []).filter(function (n) {
             return !(n.id === noteId && n.participant_id === p.id);
           });
+          saveRoom(room);
+          return Promise.resolve({ deleted: (room.notes || []).length < before });
+        } catch (err) { return Promise.reject(err); }
+      },
+      /* ---------- 관리자 (데모) ---------- */
+      adminLogin: function (pass, adminPw) {
+        try {
+          return Promise.resolve(sha256Hex(DEMO_ADMIN_SALT + String(adminPw == null ? '' : adminPw)) === DEMO_ADMIN_HASH);
+        } catch (err) { return Promise.reject(err); }
+      },
+      adminToggleUnlock: function (pass, adminPw, pid, bypass) {
+        try {
+          if (sha256Hex(DEMO_ADMIN_SALT + String(adminPw == null ? '' : adminPw)) !== DEMO_ADMIN_HASH) {
+            throw new ApiError(400, '28000', '관리자 비밀번호가 맞지 않아요.');
+          }
+          var room = loadRoom();
+          var p = room.participants.filter(function (x) { return x.id === pid; })[0];
+          if (!p) throw new ApiError(404, null, '참여자를 찾을 수 없어요.');
+          p.bypass = !!bypass;
+          saveRoom(room);
+          return Promise.resolve({ id: p.id, nickname: p.nickname, bypass_lock: !!p.bypass });
+        } catch (err) { return Promise.reject(err); }
+      },
+      adminResetPw: function (pass, adminPw, pid, newPw) {
+        try {
+          if (sha256Hex(DEMO_ADMIN_SALT + String(adminPw == null ? '' : adminPw)) !== DEMO_ADMIN_HASH) {
+            throw new ApiError(400, '28000', '관리자 비밀번호가 맞지 않아요.');
+          }
+          var pw = String(newPw == null ? '' : newPw);
+          if (pw.length < 4 || pw.length > 40) throw new ApiError(400, null, '개인 비밀번호는 4자 이상 40자 이하로 정해 주세요.');
+          var room = loadRoom();
+          var p = room.participants.filter(function (x) { return x.id === pid; })[0];
+          if (!p) throw new ApiError(404, null, '참여자를 찾을 수 없어요.');
+          p.pw_salt = randHex(24);
+          p.pw_hash = demoPwHash(p.pw_salt, pw);
+          saveRoom(room);
+          return Promise.resolve({ id: p.id, nickname: p.nickname, updated: true });
+        } catch (err) { return Promise.reject(err); }
+      },
+      adminDeleteParticipant: function (pass, adminPw, pid) {
+        try {
+          if (sha256Hex(DEMO_ADMIN_SALT + String(adminPw == null ? '' : adminPw)) !== DEMO_ADMIN_HASH) {
+            throw new ApiError(400, '28000', '관리자 비밀번호가 맞지 않아요.');
+          }
+          var room = loadRoom();
+          var before = room.participants.length;
+          room.participants = room.participants.filter(function (x) { return x.id !== pid; });
+          room.checks = room.checks.filter(function (c) { return c.participant_id !== pid; });
+          room.notes = (room.notes || []).filter(function (n) { return n.participant_id !== pid; });
+          saveRoom(room);
+          return Promise.resolve({ deleted: room.participants.length < before });
+        } catch (err) { return Promise.reject(err); }
+      },
+      adminDeleteNote: function (pass, adminPw, noteId) {
+        try {
+          if (sha256Hex(DEMO_ADMIN_SALT + String(adminPw == null ? '' : adminPw)) !== DEMO_ADMIN_HASH) {
+            throw new ApiError(400, '28000', '관리자 비밀번호가 맞지 않아요.');
+          }
+          var room = loadRoom();
+          var before = (room.notes || []).length;
+          room.notes = (room.notes || []).filter(function (n) { return n.id !== noteId; });
           saveRoom(room);
           return Promise.resolve({ deleted: (room.notes || []).length < before });
         } catch (err) { return Promise.reject(err); }
@@ -855,6 +945,7 @@
     notes: [],    // [{ id, participant_id, nickname, body, created_at, date_kst }]
     notesOpen: false,
     pendingNoteDelete: null,
+    adminPw: null,
     nowMs: Date.now(),
     busy: false,
     pendingLecture: null
@@ -933,7 +1024,15 @@
     });
   }
 
-  function evalOfParticipant(p) { return evaluateParticipant(p.checks, state.nowMs); }
+  function evalOfParticipant(p) {
+    var ev = evaluateParticipant(p.checks, state.nowMs);
+    ev.rawLocked = ev.locked;
+    ev.rawFailedWeek = ev.failedWeek;
+    ev.bypassed = !!(p.bypass && ev.locked);
+    if (p.bypass) { ev.locked = false; ev.failedWeek = null; }
+    return ev;
+  }
+  function isParticipantLocked(p) { return !!p && evalOfParticipant(p).locked; }
 
   function renderStatus() {
     var nowMs = state.nowMs;
@@ -988,7 +1087,12 @@
     my.hidden = false;
     my.className = 'my-status';
     my.textContent = '';
-    if (ev.locked) {
+    if (ev.bypassed) {
+      my.classList.add('pass');
+      my.appendChild(document.createTextNode('관리자 잠금 해제(예외 통과) · 원래 '));
+      my.appendChild(el('b', null, ev.rawFailedWeek + '주차'));
+      my.appendChild(document.createTextNode(' 기준 미달이지만 관리자가 풀어 주었어요'));
+    } else if (ev.locked) {
       my.classList.add('fail');
       var fw = WEEKS[ev.failedWeek - 1];
       my.appendChild(document.createTextNode('완강 실패 · '));
@@ -1127,10 +1231,11 @@
       bar.appendChild(fill);
       th.appendChild(bar);
 
-      if (ev.locked) th.appendChild(el('span', 'pbadge fail', '완강 실패'));
+      if (ev.bypassed) th.appendChild(el('span', 'pbadge bypass', '잠금 해제'));
+      else if (ev.locked) th.appendChild(el('span', 'pbadge fail', '완강 실패'));
       else if (cnt >= 49) th.appendChild(el('span', 'pbadge done', '완강'));
 
-      th.setAttribute('aria-label', p.nickname + ' · ' + cnt + '/49강' + (ev.locked ? ' · 완강 실패' : ''));
+      th.setAttribute('aria-label', p.nickname + ' · ' + cnt + '/49강' + (ev.locked ? ' · 완강 실패' : (ev.bypassed ? ' · 관리자 잠금 해제' : '')));
       htr.appendChild(th);
     });
     thead.appendChild(htr);
@@ -1223,9 +1328,9 @@
   }
 
   /* ==========================================================================
-     9-2. 응원 포스트잇 메모 보드
+     9-2. 메세지 보드
           · 보기: 공용 비밀번호만 통과하면 누구나 (완강 실패로 잠긴 닉네임도 읽기 가능)
-          · 쓰기/지우기: 내 닉네임 + 개인 비밀번호로 로그인한 상태에서, 본인이 쓴 메모만
+          · 쓰기/지우기: 내 닉네임 + 개인 비밀번호로 로그인한 상태에서, 본인이 쓴 메세지만
      ========================================================================== */
   var NOTE_COLORS = ['#fff3b0', '#ffd9cc', '#d8f0e0', '#dbe7fb', '#ece2fb', '#fbe0ee'];
 
@@ -1236,16 +1341,77 @@
     return NOTE_COLORS[h % NOTE_COLORS.length];
   }
 
+  /* 알림봇 — 서버 시간(server_now)과 주차 일정만으로 오늘의 안내 1건을 만든다 (DB 수정 없음) */
+  function botNotice(nowMs) {
+    if (!isFinite(nowMs)) return null;
+    var firstStart = WEEK_WINDOWS[0].startMs;
+    var lastDeadline = WEEK_WINDOWS[WEEK_WINDOWS.length - 1].deadlineMs;
+    var today = kstYmd(nowMs);
+
+    if (nowMs < firstStart) {
+      var dleft = Math.ceil((firstStart - nowMs) / 86400000);
+      return {
+        tone: 'ready', tag: '개강 전',
+        text: '2027년 1월 2일(토) 1강 개강까지 D-' + dleft + '! 개강 전 미리 인증도 인정돼요.'
+      };
+    }
+    if (nowMs > lastDeadline) {
+      return { tone: 'end', tag: '과정 종료', text: '49강 과정이 마감됐어요. 함께 완강해 주셔서 고마워요!' };
+    }
+
+    // 1) 마감 임박 — 12시간 전~마감(당일), 36시간 전~12시간 전(하루 전)
+    for (var i = 0; i < WEEKS.length; i++) {
+      var w = WEEKS[i];
+      var dl = Date.parse(w.deadline);
+      var left = dl - nowMs;
+      if (left <= 0) continue;
+      if (left <= 12 * 3600000) {
+        return {
+          tone: 'soon', tag: '마감 임박',
+          text: '⏰ 오늘 23:59 ' + w.no + '주차 인증 마감까지 ' + humanLeft(left) + ' 남았어요! 못 채우면 완강 실패로 잠겨요.'
+        };
+      }
+      if (left <= 36 * 3600000) {
+        var dlYmd = kstYmd(dl);
+        var when = dlYmd === ymdAddDays(today, 1) ? '내일' : '오늘';
+        return {
+          tone: 'warn', tag: '마감 하루 전',
+          text: when + '(' + DOW[ymdDow(dlYmd)] + ') 23:59 ' + w.no + '주차 인증 마감! 지금 기준 체크해 보세요.'
+        };
+      }
+    }
+
+    // 2) 주차 시작일(표에 보이는 그 주 첫 날, KST 00:00~23:59)
+    for (var j = 0; j < WEEKS.length; j++) {
+      var w2 = WEEKS[j];
+      if (w2.start !== today) continue;
+      if (w2.minCount == null) {
+        return {
+          tone: 'start', tag: w2.no + '주차 시작',
+          text: w2.no + '주차(마지막 주) 시작! ' + shortYmd(w2.end) + '(' + DOW[ymdDow(w2.end)] + ')까지 누적 ' + w2.goal + '강 완강이 목표예요.'
+        };
+      }
+      return {
+        tone: 'start', tag: w2.no + '주차 시작',
+        text: w2.no + '주차 시작! 이번 주 ' + w2.minCount + '회↑ 또는 누적 ' + w2.goal + '강 목표예요.'
+      };
+    }
+    return null;
+  }
+
   function renderNotes() {
     var notes = state.notes || [];
     $('notesCount').textContent = String(notes.length);
     var peek = $('notesPeek');
+    var bot = botNotice(state.nowMs);
     if (notes.length) {
       var latest = notes[0];
       var body = String(latest.body || '').replace(/\s+/g, ' ');
       peek.textContent = '“' + body.slice(0, 40) + (body.length > 40 ? '…' : '') + '” — ' + latest.nickname;
+    } else if (bot) {
+      peek.textContent = '🤖 ' + bot.text;
     } else {
-      peek.textContent = '첫 응원 메모를 남겨 보세요';
+      peek.textContent = '';
     }
     var open = !!state.notesOpen;
     $('notesBody').hidden = !open;
@@ -1262,7 +1428,7 @@
     wrap.textContent = '';
     if (!state.me) {
       wrap.className = 'notes-form-wrap guest';
-      wrap.appendChild(el('p', 'note-login-hint', '닉네임으로 로그인하면 응원 메모를 남기고, 내가 쓴 메모를 지울 수 있어요.'));
+      wrap.appendChild(el('p', 'note-login-hint', '닉네임으로 로그인하면 메세지를 남기고, 내가 쓴 메세지를 지울 수 있어요.'));
       var loginBtn = el('button', 'btn', '내 닉네임 로그인');
       loginBtn.type = 'button';
       loginBtn.id = 'noteLoginBtn';
@@ -1279,9 +1445,9 @@
     ta.id = 'noteInput';
     ta.maxLength = 120;
     ta.rows = 1;
-    ta.placeholder = '따뜻한 응원 한마디 (120자까지)';
-    ta.setAttribute('aria-label', '응원 메모 내용');
-    var send = el('button', 'btn primary', '붙이기');
+    ta.placeholder = '메세지 (120자까지)';
+    ta.setAttribute('aria-label', '메세지 내용');
+    var send = el('button', 'btn primary', '남기기');
     send.type = 'submit';
     send.id = 'noteSubmit';
     row.appendChild(ta);
@@ -1317,15 +1483,15 @@
     if (!state.me) { openMeModal(); return; }
     var text = String(raw == null ? '' : raw).trim().replace(/\s+/g, ' ');
     if (!text) {
-      if (errBox) errBox.textContent = '응원 문구를 적어 주세요.';
+      if (errBox) errBox.textContent = '메세지를 적어 주세요.';
       return;
     }
     if (text.length > 120) {
-      if (errBox) errBox.textContent = '응원 메모는 120자까지 적을 수 있어요.';
+      if (errBox) errBox.textContent = '메세지는 120자까지 적을 수 있어요.';
       return;
     }
     var btn = $('noteSubmit');
-    if (btn) { btn.disabled = true; btn.textContent = '붙이는 중…'; }
+    if (btn) { btn.disabled = true; btn.textContent = '남기는 중…'; }
     store().addNote(state.pass, state.me.nickname, state.me.pw, text).then(function (note) {
       if (note && note.id) {
         state.notes = [note].concat((state.notes || []).filter(function (n) { return n.id !== note.id; }));
@@ -1333,14 +1499,14 @@
       state.pendingNoteDelete = null;
       state.notesOpen = true;
       renderNotes();
-      toast('응원 포스트잇을 붙였어요.', 'ok');
+      toast('메세지를 남겼어요.', 'ok');
       return refreshRoom().catch(function () { /* 표시 유지 */ });
     }).catch(function (err) {
       if (isRoomPassError(err)) {
         lockOut('공용 비밀번호가 바뀌었거나 잠금이 풀렸어요. 다시 입력해 주세요.');
         return;
       }
-      var msg = errMessage(err, '응원 메모를 붙이지 못했어요. 잠시 뒤 다시 시도해 주세요.');
+      var msg = errMessage(err, '메세지를 남기지 못했어요. 잠시 뒤 다시 시도해 주세요.');
       if (errBox && document.body.contains(errBox)) errBox.textContent = msg;
       else toast(msg, 'error', 3600);
     });
@@ -1360,25 +1526,42 @@
       state.pendingNoteDelete = null;
       state.notes = (state.notes || []).filter(function (n) { return n.id !== id; });
       renderNotes();
-      toast('응원 포스트잇을 지웠어요.');
+      toast('메세지를 지웠어요.');
       return refreshRoom().catch(function () { /* 표시 유지 */ });
     }).catch(function (err) {
       if (isRoomPassError(err)) {
         lockOut('공용 비밀번호가 바뀌었거나 잠금이 풀렸어요. 다시 입력해 주세요.');
         return;
       }
-      toast(errMessage(err, '응원 메모를 지우지 못했어요. 잠시 뒤 다시 시도해 주세요.'), 'error', 3600);
+      toast(errMessage(err, '메세지를 지우지 못했어요. 잠시 뒤 다시 시도해 주세요.'), 'error', 3600);
     });
+  }
+
+  function buildBotCard(bot) {
+    var card = el('article', 'note-card bot ' + (bot.tone || 'start'));
+    card.dataset.bot = '1';
+    card.title = bot.text;
+    var head = el('div', 'bot-head');
+    head.appendChild(el('span', 'bot-badge', '🤖 알림봇'));
+    head.appendChild(el('span', 'bot-tag', bot.tag));
+    card.appendChild(head);
+    card.appendChild(el('p', 'note-body', bot.text));
+    card.addEventListener('click', function () { card.classList.toggle('expanded'); });
+    return card;
   }
 
   function renderNoteGrid() {
     var grid = $('notesGrid');
     grid.textContent = '';
     var notes = state.notes || [];
-    if (!notes.length) {
-      grid.appendChild(el('p', 'notes-empty', '아직 응원 메모가 없어요. 첫 응원 한마디를 남겨 보세요 💌'));
+    var bot = botNotice(state.nowMs);
+    if (!notes.length && !bot) {
+      // 메세지도 알림봇 안내도 없을 때는 빈 목록 영역을 아예 접어 세로 공간을 차지하지 않게 한다
+      grid.hidden = true;
       return;
     }
+    grid.hidden = false;
+    if (bot) grid.appendChild(buildBotCard(bot));
     var meId = state.me && state.me.id;
     notes.forEach(function (n, idx) {
       var mine = !!(meId && n.participant_id === meId);
@@ -1386,6 +1569,11 @@
       card.dataset.noteId = n.id;
       card.style.background = noteColor(n.id);
       card.style.setProperty('--tilt', (((idx % 3) - 1) * 0.9) + 'deg');
+      card.title = n.body;
+      card.addEventListener('click', function (e) {
+        if (e.target && e.target.closest && e.target.closest('button')) return;
+        card.classList.toggle('expanded');
+      });
       var tape = el('span', 'note-tape');
       tape.setAttribute('aria-hidden', 'true');
       card.appendChild(tape);
@@ -1400,8 +1588,8 @@
       if (mine) {
         var del = el('button', 'note-del', '×');
         del.type = 'button';
-        del.title = '내 응원 메모 지우기';
-        del.setAttribute('aria-label', '내 응원 메모 지우기');
+        del.title = '내 메세지 지우기';
+        del.setAttribute('aria-label', '내 메세지 지우기');
         del.addEventListener('click', function () { askDeleteNote(n.id); });
         card.appendChild(del);
         if (state.pendingNoteDelete === n.id) {
@@ -1434,9 +1622,27 @@
     setTimeout(function () { try { $('lockPass').focus(); } catch (e) { /* ignore */ } }, 40);
   }
 
+  function readAutoMe() {
+    try {
+      var a = JSON.parse(localStorage.getItem(KEYS.autoMe) || 'null');
+      if (a && typeof a.nickname === 'string' && typeof a.pw === 'string' && a.nickname) return a;
+    } catch (e) { /* ignore */ }
+    return null;
+  }
+  function writeAutoMe(me) {
+    try {
+      if (me && me.nickname && typeof me.pw === 'string') {
+        localStorage.setItem(KEYS.autoMe, JSON.stringify({ nickname: me.nickname, pw: me.pw }));
+      } else {
+        localStorage.removeItem(KEYS.autoMe);
+      }
+    } catch (e) { /* ignore */ }
+  }
+
   function lockOut(msg) {
     localStorage.removeItem(KEYS.unlocked);
     localStorage.removeItem(KEYS.pass);
+    writeAutoMe(null);                 // 저장된 자동 로그인(닉네임·개인 비번)도 함께 삭제
     try { sessionStorage.removeItem(KEYS.me); } catch (e) { /* ignore */ }
     state.me = null;
     state.room = null;
@@ -1495,8 +1701,40 @@
   function enterApp() {
     $('lockScreen').hidden = true;
     $('app').hidden = false;
-    return refreshRoom().catch(function (err) {
-      if (!isRoomPassError(err)) toast(errMessage(err, '목록을 불러오지 못했어요. 새로고침을 눌러 보세요.'), 'error', 3800);
+    // 저장된 자동 로그인(닉네임·개인 비번)이 있으면 서버 RPC(hc_login_participant)로 검증해 세션을 복원한다
+    var cred = (state.me && typeof state.me.pw === 'string' && state.me.nickname)
+      ? { nickname: state.me.nickname, pw: state.me.pw }
+      : readAutoMe();
+    if (!cred) {
+      return refreshRoom().catch(function (err) {
+        if (isRoomPassError(err)) { lockOut('공용 비밀번호가 바뀌었거나 잠금이 풀렸어요. 다시 입력해 주세요.'); return; }
+        toast(errMessage(err, '목록을 불러오지 못했어요. 새로고침을 눌러 보세요.'), 'error', 3800);
+      });
+    }
+    return store().login(state.pass, cred.nickname, cred.pw).then(function (res) {
+      return { ok: true, res: res, cred: cred };
+    }, function (err) {
+      return { ok: false, err: err };
+    }).then(function (r) {
+      if (!r.ok) {
+        if (isRoomPassError(r.err)) { lockOut('공용 비밀번호가 바뀌었거나 잠금이 풀렸어요. 다시 입력해 주세요.'); return; }
+        if (r.err && r.err.name !== 'ApiError') { // 네트워크 오류는 자동 로그인 정보를 지우지 않고 알림만
+          toast(errMessage(r.err, '목록을 불러오지 못했어요. 새로고침을 눌러 보세요.'), 'error', 3800);
+          return refreshRoom().catch(function () {});
+        }
+        // 저장된 개인 비번이 바뀌었거나 닉네임이 사라진 경우에만 조용히 로그인 창을 띄운다
+        setMe(null);
+        return refreshRoom().catch(function () {}).then(function () {
+          if ($('app').hidden) return;
+          openMeModal();
+          setText('meError', '저장된 자동 로그인이 풀렸어요. 개인 비밀번호를 다시 확인해 주세요.');
+        });
+      }
+      setMe({ id: r.res.id, nickname: r.res.nickname, pw: r.cred.pw });
+      return refreshRoom().catch(function (err) {
+        if (isRoomPassError(err)) { lockOut('공용 비밀번호가 바뀌었거나 잠금이 풀렸어요. 다시 입력해 주세요.'); return; }
+        toast(errMessage(err, '목록을 불러오지 못했어요. 새로고침을 눌러 보세요.'), 'error', 3800);
+      });
     });
   }
 
@@ -1510,6 +1748,7 @@
         sessionStorage.removeItem(KEYS.me);
       }
     } catch (e) { /* ignore */ }
+    writeAutoMe(me ? { nickname: me.nickname, pw: me.pw } : null);
   }
 
   /* ==========================================================================
@@ -1520,7 +1759,7 @@
   function openModal(id) {
     lastFocusEl = document.activeElement;
     $('modalBackdrop').hidden = false;
-    ['sheetAdd', 'sheetMe', 'sheetViewer'].forEach(function (s) { $(s).hidden = (s !== id); });
+    ['sheetAdd', 'sheetMe', 'sheetViewer', 'sheetAdmin'].forEach(function (s) { $(s).hidden = (s !== id); });
     setTimeout(function () {
       var target = $(id).querySelector('input:not([type=hidden]), select, button.primary');
       try { if (target) target.focus(); } catch (e) { /* ignore */ }
@@ -1530,7 +1769,7 @@
   function closeModal() {
     if ($('modalBackdrop').hidden) return;
     $('modalBackdrop').hidden = true;
-    ['sheetAdd', 'sheetMe', 'sheetViewer'].forEach(function (s) { $(s).hidden = true; });
+    ['sheetAdd', 'sheetMe', 'sheetViewer', 'sheetAdmin'].forEach(function (s) { $(s).hidden = true; });
     view.pid = null;
     view.lectureNo = null;
     view.shot = null;
@@ -1680,7 +1919,7 @@
       var locked = false;
       if (isMine) {
         var me = myParticipant();
-        locked = me ? evaluateParticipant(me.checks, state.nowMs).locked : false;
+        locked = isParticipantLocked(me);
         if (locked) parts.push('완강 실패로 잠긴 계정이라 수정할 수 없어요');
       }
       $('viewerMeta').textContent = parts.join(' · ');
@@ -1695,7 +1934,9 @@
   }
 
   function askDeleteShot() {
-    if (!view.shot) return;
+    if (!view.shot || !state.me) return;
+    // 이전 삭제 시도에서 버튼이 '지우는 중…' 상태로 남아 있지 않도록 매번 초기화
+    setBusy(false, 'viewerDeleteYes');
     $('viewerDelete').hidden = true;
     $('viewerReplace').hidden = true;
     $('viewerConfirm').hidden = false;
@@ -1703,23 +1944,310 @@
 
   function cancelDeleteShot() {
     $('viewerConfirm').hidden = true;
-    $('viewerDelete').hidden = false;
-    $('viewerReplace').hidden = false;
+    var isMine = !!(state.me && state.me.id === view.pid);
+    $('viewerDelete').hidden = !isMine;
+    $('viewerReplace').hidden = !isMine;
   }
 
   function confirmDeleteShot() {
+    if (state.busy) return;
     if (view.pid == null || view.lectureNo == null || !state.me) return;
     var n = view.lectureNo;
     setBusy(true, 'viewerDeleteYes', '지우는 중…');
     store().deleteShot(state.pass, state.me.nickname, state.me.pw, n).then(function () {
+      setBusy(false, 'viewerDeleteYes');
       closeModal();
       toast(n + '강 인증샷을 지웠어요.', 'ok');
-      return refreshRoom().catch(function (err) { toast(errMessage(err, '목록을 새로 불러오지 못했어요.'), 'error'); });
+      return refreshRoom().catch(function (err) { toast(errMessage(err, '목록을 새로 불러오지 못했어요.'), 'error', 3600); });
     }).catch(function (err) {
       setBusy(false, 'viewerDeleteYes');
       toast(errMessage(err, '삭제하지 못했어요. 잠시 뒤 다시 시도해 주세요.'), 'error', 3600);
       if (err && err.name === 'ApiError') { cancelDeleteShot(); }
     });
+  }
+
+  /* ==========================================================================
+     11-2. 관리자 (supabase-admin.sql RPC)
+          · 관리자 비번을 서버(hc_admin_login)로 확인하고, 통과하면 이 브라우저(localStorage)에 기억
+          · 참여자: 잠금 예외 해제/복원 · 개인 비번 재설정 · 닉네임(인증샷·메세지 포함) 삭제
+          · 메세지: 삭제
+     ========================================================================== */
+  var adminState = { pendingDeletePerson: null, pendingDeleteNote: null, pwFor: null };
+
+  function readAdminCred() {
+    try {
+      var a = JSON.parse(localStorage.getItem(KEYS.admin) || 'null');
+      if (a && typeof a.pw === 'string' && a.pw) return a.pw;
+    } catch (e) { /* ignore */ }
+    return null;
+  }
+  function writeAdminCred(pw) {
+    try {
+      if (pw) localStorage.setItem(KEYS.admin, JSON.stringify({ pw: pw }));
+      else localStorage.removeItem(KEYS.admin);
+    } catch (e) { /* ignore */ }
+  }
+  function adminErrMsg(err, fallback) {
+    if (err && err.code === 'PGRST202') return '관리자 기능이 서버에 아직 설치되지 않았어요. supabase-admin.sql을 SQL Editor에서 실행해 주세요.';
+    return errMessage(err, fallback);
+  }
+  function adminFail(err, fallback) {
+    var msg = adminErrMsg(err, fallback);
+    if (err && err.code === 'PGRST202') toast(msg, 'error', 5200);
+    else toast(msg, 'error', 3600);
+  }
+
+  function adminShowLogin(msg) {
+    $('adminLoginForm').hidden = false;
+    $('adminPanel').hidden = true;
+    $('adminLogout').hidden = true;
+    setText('adminError', msg || '');
+  }
+
+  function adminShowPanel() {
+    $('adminLoginForm').hidden = true;
+    $('adminPanel').hidden = false;
+    $('adminLogout').hidden = false;
+    setText('adminError', '');
+    renderAdmin();
+  }
+
+  function openAdminModal() {
+    adminState.pendingDeletePerson = null;
+    adminState.pendingDeleteNote = null;
+    adminState.pwFor = null;
+    $('adminPw').value = '';
+    adminShowLogin('');
+    openModal('sheetAdmin');
+    var saved = readAdminCred();
+    if (!saved) return;
+    // 저장해 둔 관리자 비번을 서버로 조용히 다시 확인한다
+    setText('adminError', '관리자 확인 중…');
+    store().adminLogin(state.pass, saved).then(function (ok) {
+      if (ok) { state.adminPw = saved; adminShowPanel(); }
+      else { writeAdminCred(null); state.adminPw = null; adminShowLogin(''); }
+    }).catch(function (err) {
+      writeAdminCred(null);
+      state.adminPw = null;
+      adminShowLogin(adminErrMsg(err, '관리자 확인 중 문제가 생겼어요. 잠시 뒤 다시 시도해 주세요.'));
+    });
+  }
+
+  function onAdminSubmit(e) {
+    e.preventDefault();
+    if (state.busy) return;
+    var pw = String($('adminPw').value || '');
+    setText('adminError', '');
+    if (!pw) { setText('adminError', '관리자 비밀번호를 입력해 주세요.'); $('adminPw').focus(); return; }
+    setBusy(true, 'adminSubmit', '확인 중…');
+    store().adminLogin(state.pass, pw).then(function (ok) {
+      if (!ok) {
+        setText('adminError', '관리자 비밀번호가 맞지 않아요.');
+        try { $('adminPw').select(); } catch (e2) { /* ignore */ }
+        return;
+      }
+      state.adminPw = pw;
+      writeAdminCred(pw);
+      $('adminPw').value = '';
+      adminShowPanel();
+      toast('관리자로 열었어요.', 'ok');
+    }).catch(function (err) {
+      setText('adminError', adminErrMsg(err, '관리자 확인 중 문제가 생겼어요. 잠시 뒤 다시 시도해 주세요.'));
+    }).then(function () { setBusy(false, 'adminSubmit'); });
+  }
+
+  function adminLogout() {
+    writeAdminCred(null);
+    state.adminPw = null;
+    $('adminPw').value = '';
+    adminState.pendingDeletePerson = null;
+    adminState.pendingDeleteNote = null;
+    adminState.pwFor = null;
+    adminShowLogin('');
+    toast('관리자 로그아웃했어요. 이 브라우저에 더 이상 기억하지 않아요.');
+  }
+
+  function renderAdmin() {
+    var people = $('adminPeople');
+    var notesBox = $('adminNotes');
+    if (!people || !notesBox) return;
+    people.textContent = '';
+    notesBox.textContent = '';
+    var list = orderedParticipants();
+    var notes = state.notes || [];
+    $('adminPeopleCount').textContent = String(list.length);
+    $('adminNotesCount').textContent = String(notes.length);
+
+    if (!list.length) people.appendChild(el('p', 'admin-empty', '아직 참여자가 없어요.'));
+    list.forEach(function (p) {
+      var ev = evalOfParticipant(p);
+      var cnt = (p.checks || []).length;
+      var row = el('div', 'admin-row');
+      row.dataset.pid = p.id;
+      var main = el('div', 'admin-row-main');
+      main.appendChild(el('b', 'admin-name', p.nickname));
+      main.appendChild(el('span', 'admin-meta', cnt + '/49강'));
+      if (ev.bypassed) main.appendChild(el('span', 'admin-badge ok', '잠금 해제(예외 통과)'));
+      else if (ev.locked) main.appendChild(el('span', 'admin-badge fail', '완강 실패 · ' + ev.failedWeek + '주차'));
+      if (p.bypass && !ev.bypassed) main.appendChild(el('span', 'admin-badge ok', '잠금 예외 중'));
+      if (!ev.locked && !p.bypass) main.appendChild(el('span', 'admin-badge', '정상'));
+      row.appendChild(main);
+
+      var acts = el('div', 'admin-row-acts');
+      var ub = el('button', 'btn admin-btn' + (p.bypass ? '' : (ev.locked ? ' primary' : '')), p.bypass ? '잠금 복원' : '잠금 해제');
+      ub.type = 'button'; ub.dataset.act = 'unlock'; ub.dataset.pid = p.id;
+      acts.appendChild(ub);
+      var pb = el('button', 'btn admin-btn', '비번 재설정');
+      pb.type = 'button'; pb.dataset.act = 'pw'; pb.dataset.pid = p.id;
+      acts.appendChild(pb);
+      if (adminState.pendingDeletePerson === p.id) {
+        acts.appendChild(el('span', 'admin-warn', '정말 삭제? 인증샷·메세지도 함께 지워져요'));
+        var yes = el('button', 'btn admin-btn danger', '삭제');
+        yes.type = 'button'; yes.dataset.act = 'del-yes'; yes.dataset.pid = p.id;
+        var no = el('button', 'btn admin-btn', '취소');
+        no.type = 'button'; no.dataset.act = 'del-cancel';
+        acts.appendChild(yes); acts.appendChild(no);
+      } else {
+        var db = el('button', 'btn admin-btn danger-text', '삭제');
+        db.type = 'button'; db.dataset.act = 'del'; db.dataset.pid = p.id;
+        acts.appendChild(db);
+      }
+      row.appendChild(acts);
+
+      if (adminState.pwFor === p.id) {
+        var f = el('form', 'admin-pw-form');
+        f.dataset.pid = p.id;
+        f.noValidate = true;
+        var inp = document.createElement('input');
+        inp.type = 'password'; inp.className = 'admin-pw-input'; inp.maxLength = 40;
+        inp.placeholder = '새 개인 비밀번호 (4자 이상)'; inp.autocomplete = 'new-password';
+        inp.setAttribute('aria-label', p.nickname + ' 새 개인 비밀번호');
+        var ok = el('button', 'btn primary admin-btn', '적용'); ok.type = 'submit';
+        var cc = el('button', 'btn admin-btn', '취소'); cc.type = 'button'; cc.dataset.act = 'pw-cancel';
+        f.appendChild(inp); f.appendChild(ok); f.appendChild(cc);
+        row.appendChild(f);
+      }
+      people.appendChild(row);
+    });
+
+    if (!notes.length) notesBox.appendChild(el('p', 'admin-empty', '메세지가 없어요.'));
+    notes.forEach(function (n) {
+      var row = el('div', 'admin-row admin-note-row');
+      var main = el('div', 'admin-row-main');
+      main.appendChild(el('span', 'admin-note-body', n.body));
+      var ms = parseTime(n.created_at);
+      main.appendChild(el('span', 'admin-meta', (n.nickname || '') + ' · ' + (isFinite(ms) ? kstDateTime(ms) : '')));
+      row.appendChild(main);
+      var acts = el('div', 'admin-row-acts');
+      if (adminState.pendingDeleteNote === n.id) {
+        acts.appendChild(el('span', 'admin-warn', '지울까요?'));
+        var yn = el('button', 'btn admin-btn danger', '지우기');
+        yn.type = 'button'; yn.dataset.act = 'delnote-yes'; yn.dataset.nid = n.id;
+        var nn = el('button', 'btn admin-btn', '취소');
+        nn.type = 'button'; nn.dataset.act = 'delnote-no';
+        acts.appendChild(yn); acts.appendChild(nn);
+      } else {
+        var dn = el('button', 'btn admin-btn danger-text', '삭제');
+        dn.type = 'button'; dn.dataset.act = 'delnote'; dn.dataset.nid = n.id;
+        acts.appendChild(dn);
+      }
+      row.appendChild(acts);
+      notesBox.appendChild(row);
+    });
+  }
+
+  function onAdminPeopleClick(e) {
+    var btn = e.target && e.target.closest ? e.target.closest('button[data-act]') : null;
+    if (!btn) return;
+    var act = btn.dataset.act;
+    var pid = btn.dataset.pid;
+    var p = pid ? findParticipant(pid) : null;
+    if (act === 'unlock') {
+      if (!p || !state.adminPw) return;
+      var target = !p.bypass;
+      btn.disabled = true;
+      store().adminToggleUnlock(state.pass, state.adminPw, pid, target).then(function () {
+        toast(target ? p.nickname + ' 님의 잠금을 예외로 풀어 주었어요.' : p.nickname + ' 님에게 다시 규칙을 적용했어요.', 'ok', 3200);
+        return refreshRoom();
+      }).then(function () { renderAdmin(); }).catch(function (err) {
+        btn.disabled = false;
+        adminFail(err, '잠금 설정을 바꾸지 못했어요.');
+      });
+      return;
+    }
+    if (act === 'pw') {
+      adminState.pwFor = (adminState.pwFor === pid ? null : pid);
+      adminState.pendingDeletePerson = null;
+      renderAdmin();
+      if (adminState.pwFor) {
+        var inp = $('adminPeople').querySelector('form.admin-pw-form input');
+        try { if (inp) inp.focus(); } catch (e2) { /* ignore */ }
+      }
+      return;
+    }
+    if (act === 'pw-cancel') { adminState.pwFor = null; renderAdmin(); return; }
+    if (act === 'del') { adminState.pendingDeletePerson = pid; adminState.pwFor = null; renderAdmin(); return; }
+    if (act === 'del-cancel') { adminState.pendingDeletePerson = null; renderAdmin(); return; }
+    if (act === 'del-yes') {
+      if (!p || !state.adminPw) return;
+      btn.disabled = true;
+      store().adminDeleteParticipant(state.pass, state.adminPw, pid).then(function () {
+        adminState.pendingDeletePerson = null;
+        toast(p.nickname + ' 님과 인증샷·메세지를 지웠어요.', 'ok', 3200);
+        if (state.me && state.me.id === pid) setMe(null);
+        return refreshRoom();
+      }).then(function () { renderAdmin(); }).catch(function (err) {
+        btn.disabled = false;
+        adminFail(err, '참여자를 지우지 못했어요.');
+      });
+    }
+  }
+
+  function onAdminPeopleSubmit(e) {
+    var f = e.target && e.target.closest ? e.target.closest('form.admin-pw-form') : null;
+    if (!f) return;
+    e.preventDefault();
+    var pid = f.dataset.pid;
+    var inp = f.querySelector('input');
+    var pw = String(inp && inp.value || '');
+    if (pw.length < 4 || pw.length > 40) {
+      toast('새 개인 비밀번호는 4자 이상 40자 이하로 정해 주세요.', 'error', 3200);
+      try { if (inp) inp.focus(); } catch (e2) { /* ignore */ }
+      return;
+    }
+    if (!state.adminPw) return;
+    var p = findParticipant(pid);
+    var submit = f.querySelector('button[type=submit]');
+    if (submit) submit.disabled = true;
+    store().adminResetPw(state.pass, state.adminPw, pid, pw).then(function () {
+      adminState.pwFor = null;
+      toast((p ? p.nickname : '') + ' 님의 개인 비밀번호를 새로 바꿨어요. 새 비번을 알려 주세요.', 'ok', 3600);
+      renderAdmin();
+    }).catch(function (err) {
+      if (submit) submit.disabled = false;
+      adminFail(err, '비밀번호를 바꾸지 못했어요.');
+    });
+  }
+
+  function onAdminNotesClick(e) {
+    var btn = e.target && e.target.closest ? e.target.closest('button[data-act]') : null;
+    if (!btn) return;
+    var act = btn.dataset.act;
+    var nid = btn.dataset.nid;
+    if (act === 'delnote') { adminState.pendingDeleteNote = nid; renderAdmin(); return; }
+    if (act === 'delnote-no') { adminState.pendingDeleteNote = null; renderAdmin(); return; }
+    if (act === 'delnote-yes') {
+      if (!state.adminPw) return;
+      btn.disabled = true;
+      store().adminDeleteNote(state.pass, state.adminPw, nid).then(function () {
+        adminState.pendingDeleteNote = null;
+        toast('메세지를 지웠어요.', 'ok');
+        return refreshRoom();
+      }).then(function () { renderAdmin(); }).catch(function (err) {
+        btn.disabled = false;
+        adminFail(err, '메세지를 지우지 못했어요.');
+      });
+    }
   }
 
   /* ==========================================================================
@@ -1731,7 +2259,7 @@
       return;
     }
     var mp = myParticipant();
-    if (mp && evaluateParticipant(mp.checks, state.nowMs).locked) {
+    if (isParticipantLocked(mp)) {
       toast('완강 실패로 잠긴 계정이라 더는 인증할 수 없어요.', 'error', 3400);
       return;
     }
@@ -1836,7 +2364,7 @@
     if (!file || n == null) return;
     if (!state.me) { toast('먼저 내 닉네임으로 로그인해 주세요.', 'error', 3200); return; }
     var mp = myParticipant();
-    if (mp && evaluateParticipant(mp.checks, state.nowMs).locked) {
+    if (isParticipantLocked(mp)) {
       toast('완강 실패로 잠긴 계정이라 더는 인증할 수 없어요.', 'error', 3400);
       return;
     }
@@ -1911,6 +2439,13 @@
     $('meLogout').addEventListener('click', logoutMe);
     $('meGoAdd').addEventListener('click', function () { setText('meError', ''); openAddModal(); });
 
+    $('btnAdmin').addEventListener('click', openAdminModal);
+    $('adminLoginForm').addEventListener('submit', onAdminSubmit);
+    $('adminLogout').addEventListener('click', adminLogout);
+    $('adminPeople').addEventListener('click', onAdminPeopleClick);
+    $('adminPeople').addEventListener('submit', onAdminPeopleSubmit);
+    $('adminNotes').addEventListener('click', onAdminNotesClick);
+
     $('notesToggle').addEventListener('click', function () {
       state.notesOpen = !state.notesOpen;
       state.pendingNoteDelete = null;
@@ -1984,7 +2519,12 @@
     ymdDow: ymdDow,
     sha256Hex: sha256Hex,
     noteColor: noteColor,
+    botNotice: botNotice,
     renderNotes: renderNotes,
+    openAdminModal: openAdminModal,
+    renderAdmin: renderAdmin,
+    adminState: adminState,
+    readAutoMe: readAutoMe,
     compressImage: compressImage,
     demoShotImage: demoShotImage,
     store: store,
