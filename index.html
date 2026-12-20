@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>도전 2-1 세계사 완강</title>
+<meta name="description" content="[22개정] 2026 한끝 역사 ①-1 · 49강 인강 필기인증 공유 표">
+<meta name="theme-color" content="#f4f0e6">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="manifest" href="manifest.json">
+<link rel="stylesheet" href="styles.css?v=3">
+</head>
+<body>
+
+<!-- ====================================================================
+     공용 입장 잠금 화면
+     ==================================================================== -->
+<section id="lockScreen" class="lock-screen">
+  <div class="lock-card" id="lockCard">
+    <div class="lock-emblem" aria-hidden="true">
+      <svg viewBox="0 0 64 64" width="44" height="44" fill="none">
+        <rect x="12" y="25" width="40" height="29" rx="8" fill="currentColor" opacity=".18"/>
+        <rect x="12" y="25" width="40" height="29" rx="8" stroke="currentColor" stroke-width="3.5"/>
+        <path d="M21 25v-6a11 11 0 0 1 22 0v6" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"/>
+        <circle cx="32" cy="38" r="4" fill="currentColor"/>
+        <path d="M32 41v6" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"/>
+      </svg>
+    </div>
+    <p class="lock-eyebrow">[22개정] 2026 한끝 역사 ①-1 · 49강 필기인증</p>
+    <h1 class="lock-title">도전 2-1 세계사 완강</h1>
+    <p class="lock-desc">함께 나눠 받은 <b>공용 비밀번호</b>를 입력하면<br>모두의 필기 인증샷 표를 볼 수 있어요.</p>
+    <p class="lock-note">설연휴 2/6~2/9 제외 · 2027-02-23(화) 완강</p>
+
+    <form id="lockForm" class="lock-form" autocomplete="off" novalidate>
+      <label class="sr-only" for="lockPass">공용 비밀번호</label>
+      <input id="lockPass" class="lock-input" type="password" inputmode="numeric"
+             autocomplete="off" placeholder="공용 비밀번호" maxlength="30" required>
+      <button id="lockBtn" class="btn primary lock-btn" type="submit">입장하기</button>
+    </form>
+    <p id="lockError" class="lock-error" role="alert" aria-live="assertive"></p>
+
+    <div id="demoRibbon" class="lock-demo" hidden>
+      <span class="demo-dot"></span>
+      <span>로컬 미리보기(데모) 모드 · 이 기기에만 저장돼요</span>
+    </div>
+  </div>
+</section>
+
+<!-- ====================================================================
+     메인 화면
+     ==================================================================== -->
+<div id="app" class="app" hidden>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H19v15H6.5A2.5 2.5 0 0 0 4 20.5z"/>
+          <path d="M4 20.5A2.5 2.5 0 0 0 6.5 23H19v-5"/>
+          <path d="M9 8h6M9 11.5h4"/>
+        </svg>
+      </span>
+      <div class="brand-text">
+        <h1 class="brand-title">도전 2-1 세계사 완강</h1>
+        <p class="brand-sub">[22개정] 2026 한끝 역사 ①-1 (비상교육) · 49강 필기인증 · 2/23 완강</p>
+      </div>
+    </div>
+    <div class="top-actions">
+      <button id="btnMe" class="btn me-btn" type="button">내 닉네임</button>
+      <button id="btnAdd" class="btn" type="button">닉네임 추가</button>
+      <button id="btnRefresh" class="btn icon-btn" type="button" title="새로고침" aria-label="새로고침">
+        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 5v6h-6"/></svg>
+      </button>
+      <button id="btnLock" class="btn icon-btn" type="button" title="잠금" aria-label="잠금">
+        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <div class="notice-bar" role="note">
+    <span class="notice-strong">설연휴 2/6~2/9 제외 · 2/23(화) 완강</span>
+    <span class="notice-rest">2027-01-02(토) 1강 시작 ~ 49강 · 주 5회 이상(설연휴 낀 5·6주차는 4회) 또는 누적 목표 달성 시 통과</span>
+  </div>
+
+  <section class="statusbar" aria-live="polite">
+    <div id="weekInfo" class="week-info"></div>
+    <div id="myStatus" class="my-status" hidden></div>
+    <div id="legend" class="legend">
+      <span class="legend-item"><i class="dot dot-me"></i>내 칸은 맨 앞에</span>
+      <span class="legend-item">칸을 눌러 인증샷 등록 · 날짜 자동 기록</span>
+      <button id="demoReset" class="link demo-reset" type="button" hidden>데모 초기화</button>
+    </div>
+  </section>
+
+  <section class="notes-panel" id="notesPanel" aria-label="응원 포스트잇">
+    <button id="notesToggle" class="notes-toggle" type="button" aria-expanded="false" aria-controls="notesBody">
+      <span class="notes-toggle-title"><span class="notes-emoji" aria-hidden="true">💌</span> 응원 포스트잇 <span id="notesCount" class="notes-count">0</span></span>
+      <span id="notesPeek" class="notes-peek"></span>
+      <span class="notes-chevron" aria-hidden="true">▾</span>
+    </button>
+    <div id="notesBody" class="notes-body" hidden>
+      <div id="notesFormWrap" class="notes-form-wrap"></div>
+      <div id="notesGrid" class="notes-grid"></div>
+    </div>
+  </section>
+
+  <main class="grid-region">
+    <div class="grid-scroll" id="gridScroll">
+      <table class="grid" id="grid" aria-label="49강 필기인증 표"></table>
+      <div id="emptyRoom" class="empty-room" hidden>
+        <div class="empty-art" aria-hidden="true">✦</div>
+        <p class="empty-title">아직 참여자가 없어요</p>
+        <p class="empty-desc">위의 <b>닉네임 추가</b>를 눌러<br>첫 번째 칸을 만들어 보세요.</p>
+      </div>
+    </div>
+  </main>
+</div>
+
+<!-- ====================================================================
+     모달 (닉네임 추가 · 로그인 · 인증샷 보기)
+     ==================================================================== -->
+<div id="modalBackdrop" class="modal-backdrop" hidden>
+
+  <!-- 닉네임 추가 -->
+  <div id="sheetAdd" class="modal" role="dialog" aria-modal="true" aria-labelledby="addTitle" hidden>
+    <h2 id="addTitle" class="sheet-title">내 닉네임 추가</h2>
+    <p class="sheet-desc">표의 열 제목이 될 닉네임과, 내 칸만 고칠 때 쓸 개인 비밀번호를 정해 주세요.</p>
+    <form id="addForm" class="form" autocomplete="off" novalidate>
+      <label class="field">
+        <span class="field-label">닉네임 <em>1~12자</em></span>
+        <input id="addNick" type="text" maxlength="12" placeholder="예: 역사왕" autocapitalize="off" spellcheck="false" required>
+      </label>
+      <label class="field">
+        <span class="field-label">개인 비밀번호 <em>4자 이상</em></span>
+        <input id="addPw" type="password" maxlength="40" placeholder="본인만 아는 비밀번호" autocomplete="new-password" required>
+      </label>
+      <label class="field">
+        <span class="field-label">개인 비밀번호 확인</span>
+        <input id="addPw2" type="password" maxlength="40" placeholder="한 번 더 입력" autocomplete="new-password" required>
+      </label>
+      <p id="addError" class="form-error" role="alert"></p>
+      <div class="sheet-actions">
+        <button type="button" class="btn ghost" data-close>취소</button>
+        <button id="addSubmit" type="submit" class="btn primary">참여하기</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- 내 닉네임 로그인 -->
+  <div id="sheetMe" class="modal" role="dialog" aria-modal="true" aria-labelledby="meTitle" hidden>
+    <h2 id="meTitle" class="sheet-title">내 닉네임 로그인</h2>
+    <p id="meNow" class="me-now" hidden></p>
+    <p class="sheet-desc">내 닉네임과 개인 비밀번호를 넣으면 내 칸이 맨 앞으로 오고, 내 칸만 등록·수정·삭제할 수 있어요.</p>
+    <form id="meForm" class="form" autocomplete="off" novalidate>
+      <label class="field">
+        <span class="field-label">닉네임</span>
+        <select id="loginNick" class="select"></select>
+      </label>
+      <label class="field">
+        <span class="field-label">개인 비밀번호</span>
+        <input id="loginPw" type="password" maxlength="40" placeholder="내 개인 비밀번호" autocomplete="current-password" required>
+      </label>
+      <p id="meError" class="form-error" role="alert"></p>
+      <div class="sheet-actions">
+        <button id="meLogout" type="button" class="btn ghost danger-text" hidden>로그아웃</button>
+        <span class="spacer"></span>
+        <button type="button" class="btn ghost" data-close>닫기</button>
+        <button id="meSubmit" type="submit" class="btn primary">로그인</button>
+      </div>
+    </form>
+    <p class="sheet-foot">아직 닉네임이 없나요? <button id="meGoAdd" type="button" class="link">닉네임 추가</button></p>
+  </div>
+
+  <!-- 인증샷 크게 보기 -->
+  <div id="sheetViewer" class="modal viewer" role="dialog" aria-modal="true" aria-labelledby="viewerTitle" hidden>
+    <div class="viewer-head">
+      <div class="viewer-titles">
+        <p id="viewerSub" class="viewer-sub"></p>
+        <h2 id="viewerTitle" class="viewer-title"></h2>
+      </div>
+      <button type="button" class="btn icon-btn" data-close aria-label="닫기">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </div>
+    <div class="viewer-body">
+      <div id="viewerSpin" class="spinner" aria-hidden="true"></div>
+      <img id="viewerImg" alt="필기 인증샷" hidden>
+    </div>
+    <div class="viewer-foot">
+      <span id="viewerMeta" class="viewer-meta"></span>
+      <span class="spacer"></span>
+      <button id="viewerReplace" type="button" class="btn" hidden>사진 교체</button>
+      <button id="viewerDelete" type="button" class="btn danger" hidden>삭제</button>
+    </div>
+    <div id="viewerConfirm" class="viewer-confirm" hidden>
+      <span>이 인증샷을 정말 지울까요?</span>
+      <span class="spacer"></span>
+      <button id="viewerDeleteCancel" type="button" class="btn ghost">취소</button>
+      <button id="viewerDeleteYes" type="button" class="btn danger">지우기</button>
+    </div>
+  </div>
+</div>
+
+<input type="file" id="fileInput" accept="image/*" hidden>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<script src="config.js?v=3"></script>
+<script src="app.js?v=3"></script>
+</body>
+</html>
