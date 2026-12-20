@@ -1117,7 +1117,7 @@
     td.dataset.lecture = n;
 
     if (chk) {
-      // 사진(썸네일)은 표에 그리지 않는다 — ✓ 와 인증 날짜만. 누르면 원본 사진 크게 보기 모달.
+      // 썸네일은 칸 배경에 흐리게(은은하게) 깔고, 그 위에 ✓ 와 인증 날짜를 또렷하게. 누르면 원본 사진 크게 보기 모달.
       var ms = parseTime(chk.certified_at);
       var lbl = shortYmd(kstYmd(ms));
       var btn = el('button', 'shot done');
@@ -1125,6 +1125,18 @@
       btn.dataset.pid = p.id;
       btn.dataset.lecture = n;
       btn.dataset.kind = 'view';
+      if (chk.thumb_data) {
+        btn.classList.add('has-thumb');
+        var bg = el('span', 'shot-bg');
+        bg.setAttribute('aria-hidden', 'true');
+        var im = document.createElement('img');
+        im.alt = '';
+        im.draggable = false;
+        im.decoding = 'async';
+        im.src = chk.thumb_data;
+        bg.appendChild(im);
+        btn.appendChild(bg);
+      }
       var ck = el('span', 'shot-check');
       ck.innerHTML = ICON_CHECK;
       ck.setAttribute('aria-hidden', 'true');
