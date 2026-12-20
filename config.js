@@ -14,7 +14,7 @@
      (Supabase 서버의 RPC 함수가 bcrypt 해시로 확인합니다.)
    ========================================================================== */
 window.HC_CONFIG = {
-  SUPABASE_URL: '',
-  SUPABASE_ANON_KEY: '',
+  SUPABASE_URL: 'https://kqophfwdwuxyxexlxxxq.supabase.co',
+  SUPABASE_ANON_KEY: 'sb_publishable_HzOzKCFTcJ2udA2SRi2f1Q_NGJd3jzD',
   ROOM_ID: 'history49'
 };
