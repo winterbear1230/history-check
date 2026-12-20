@@ -501,8 +501,9 @@ button, input, select { font: inherit; color: inherit; }
 .lec-title {
   flex: 1; min-width: 0; font-size: 11px; font-weight: 600; color: var(--ink);
   overflow-wrap: anywhere;
-  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
 }
+/* 제목 뒤 괄호 강의시간 — 예: (33분). 괄호째 한 덩어리로 두고 줄바꿈은 앞에서만 허용 */
+.lec-dur { white-space: nowrap; font-weight: 700; color: #6b6488; }
 
 .lecture-row:hover .lecture { background: #fbf7ec; }
 
@@ -734,12 +735,14 @@ td.cell.me-col .shot.done .shot-check { background: var(--accent); }
   .phead .pbadge { font-size: 9px; padding: 0 4px 1px; }
   .me-tag { font-size: 9px; padding: 0 3px 1px; margin-right: 2px; }
 
-  .lecture { padding: 4px 7px 4px; }
-  .lec-top { font-size: 10px; gap: 3px; }
-  .lec-dow { width: 13px; height: 13px; font-size: 8.5px; }
+  .lecture { padding: 2.5px 7px; }
+  .lec-top { font-size: 10px; gap: 3px; line-height: 1.15; }
+  .lec-dow { width: 12px; height: 12px; font-size: 8px; }
   .lec-week { display: none; }
-  .lec-num { font-size: 10px; }
-  .lec-title { font-size: 10.5px; }
+  .lec-main { margin-top: 0; line-height: 1.2; }
+  .lec-num { font-size: 10px; line-height: 1.2; }
+  .lec-title { font-size: 10px; line-height: 1.2; }
+  .lec-dur { font-size: 9.5px; }
 
   td.cell { padding: 3px; }
   .shot { height: 36px; border-radius: 8px; gap: 2px; padding: 0 2px; }
@@ -759,6 +762,7 @@ td.cell.me-col .shot.done .shot-check { background: var(--accent); }
 
 @media (max-width: 380px) {
   :root { --col-lecture: 134px; --col-nick: 74px; }
+  .lec-title { font-size: 9.5px; }
   .brand-title { font-size: 14.5px; }
   .top-actions .btn { padding: 0 7px; font-size: 11.5px; }
   .top-actions .btn.icon-btn { width: 28px; }

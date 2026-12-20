@@ -101,6 +101,16 @@
     '[교과서를 정복하라!] 4단원 완벽 총정리_비상교육'
   ];
 
+  // 49강 강의시간(분) — 온리원 「역사① 2-1 한끝 : 비상」(윤미 선생님, lp_idx=140565) 학습목차의 강의시간
+  //   5·19·35·48강 = 윤.대.박! / 6·20·36·49강 = 교과서를 정복하라! 총정리
+  var LECTURE_MINUTES = [
+    33, 22, 21, 22, 28, 11, 43, 19, 35, 45,
+    35, 45, 20, 54, 34, 43, 41, 28, 43, 34,
+    36, 46, 43, 25, 19, 30, 37, 27, 39, 35,
+    31, 34, 40, 34, 54, 39, 36, 27, 29, 35,
+    45, 33, 42, 27, 39, 36, 49, 47, 32
+  ];
+
   var START_YMD = '2027-01-02'; // 토요일 · 1강
   var DOW = ['일', '월', '화', '수', '목', '금', '토'];
 
@@ -192,7 +202,8 @@
     for (var k = 0; k < WEEKS.length; k++) {
       if (no >= WEEKS[k].from && no <= WEEKS[k].to) { w = WEEKS[k]; break; }
     }
-    return { no: no, title: title, ymd: ymd, month: +ymd.slice(5, 7), day: +ymd.slice(8, 10), dow: ymdDow(ymd), week: w ? w.no : 0 };
+    var minutes = LECTURE_MINUTES[i];
+    return { no: no, title: title, minutes: minutes, titleWithTime: title + ' (' + minutes + '분)', ymd: ymd, month: +ymd.slice(5, 7), day: +ymd.slice(8, 10), dow: ymdDow(ymd), week: w ? w.no : 0 };
   });
 
   /* ==========================================================================
@@ -1233,7 +1244,7 @@
 
         var lth = el('th', 'lecture');
         lth.scope = 'row';
-        lth.title = n + '강 · ' + info.title;
+        lth.title = n + '강 · ' + info.titleWithTime;
         var top = el('div', 'lec-top');
         top.appendChild(el('span', 'lec-date', shortYmd(info.ymd)));
         var dowCls = info.dow === 0 ? ' sun' : (info.dow === 6 ? ' sat' : '');
@@ -1242,7 +1253,10 @@
         lth.appendChild(top);
         var main = el('div', 'lec-main');
         main.appendChild(el('span', 'lec-num', n + '강'));
-        main.appendChild(el('span', 'lec-title', info.title));
+        var titleEl = el('span', 'lec-title');
+        titleEl.appendChild(document.createTextNode(info.title + ' '));
+        titleEl.appendChild(el('span', 'lec-dur', '(' + info.minutes + '분)'));
+        main.appendChild(titleEl);
         lth.appendChild(main);
         row.appendChild(lth);
 
@@ -1863,7 +1877,7 @@
     view.confirm = false;
 
     $('viewerSub').textContent = p.nickname + (state.me && state.me.id === pid ? ' (나)' : '') + ' · ' + lectureNo + '강 · ' + shortYmd(info.ymd) + '(' + DOW[info.dow] + ')';
-    $('viewerTitle').textContent = info.title;
+    $('viewerTitle').textContent = info.titleWithTime;
     $('viewerMeta').textContent = '';
     var img = $('viewerImg');
     img.hidden = true;
@@ -2480,6 +2494,7 @@
   window.HC = {
     mode: isRemote() ? 'remote' : 'demo',
     LECTURES: LECTURES,
+    LECTURE_MINUTES: LECTURE_MINUTES,
     LECTURE_INFO: LECTURE_INFO,
     WEEKS: WEEKS,
     DOW: DOW,
