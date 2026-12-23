@@ -299,7 +299,7 @@ as $$
   select private.hc_check_room(p_room_id, p_passcode);
 $$;
 
--- 6-2) 표 전체 읽기 (참여자 + 인증 메타 + 썸네일)
+-- 6-2) 표 전체 읽기 (참여자 + 인증 메타만 — 사진은 칸을 누를 때 hc_get_shot 으로 한 장씩)
 create or replace function public.hc_list_room(
   p_passcode text,
   p_room_id  text default 'history49'
@@ -328,7 +328,7 @@ begin
                       'lecture_no', c.lecture_no,
                       'certified_at', c.certified_at,
                       'date_kst', to_char(c.certified_at at time zone 'Asia/Seoul', 'YYYY-MM-DD'),
-                      'thumb_data', c.thumb_data
+                      'updated_at', c.updated_at
                     ) order by c.lecture_no)
                from public.hc_checks c
               where c.participant_id = p.id
@@ -453,8 +453,8 @@ begin
            'nickname', p.nickname,
            'certified_at', c.certified_at,
            'date_kst', to_char(c.certified_at at time zone 'Asia/Seoul', 'YYYY-MM-DD'),
-           'image_data', c.image_data,
-           'thumb_data', c.thumb_data
+           'updated_at', c.updated_at,
+           'image_data', c.image_data
          )
     into v_row
     from public.hc_checks c

@@ -747,9 +747,10 @@
               return {
                 id: p.id, nickname: p.nickname, created_at: p.created_at, bypass: !!p.bypass,
                 checks: checksOf(room, p.id).map(function (c) {
+                  // 목록에는 사진을 싣지 않는다 — 가벼운 메타데이터만 (사진은 칸을 누를 때 한 장씩)
                   return {
                     lecture_no: c.lecture_no, certified_at: c.certified_at,
-                    date_kst: kstYmd(Date.parse(c.certified_at)), thumb_data: c.thumb_data
+                    date_kst: kstYmd(Date.parse(c.certified_at)), updated_at: c.updated_at || c.certified_at
                   };
                 })
               };
@@ -795,7 +796,8 @@
           return Promise.resolve({
             lecture_no: c.lecture_no, nickname: p ? p.nickname : '',
             certified_at: c.certified_at, date_kst: kstYmd(Date.parse(c.certified_at)),
-            image_data: c.image_data, thumb_data: c.thumb_data
+            updated_at: c.updated_at || c.certified_at,
+            image_data: c.image_data
           });
         } catch (err) { return Promise.reject(err); }
       },
@@ -962,7 +964,7 @@
     pendingLecture: null
   };
 
-  var view = { pid: null, lectureNo: null, shot: null, confirm: false };
+  var view = { pid: null, lectureNo: null, shot: null, confirm: false, loadToken: 0 };
 
   /* ==========================================================================
      8. DOM 도우미
@@ -1117,7 +1119,7 @@
     td.dataset.lecture = n;
 
     if (chk) {
-      // 썸네일은 칸 배경에 흐리게(은은하게) 깔고, 그 위에 ✓ 와 인증 날짜를 또렷하게. 누르면 원본 사진 크게 보기 모달.
+      // 사진은 표에 그리지 않는다 — 단색 완료 칸 위에 ✓ 와 인증 날짜만. 누르면 원본 사진 크게 보기 모달(온디맨드).
       var ms = parseTime(chk.certified_at);
       var lbl = shortYmd(kstYmd(ms));
       var btn = el('button', 'shot done');
@@ -1125,18 +1127,6 @@
       btn.dataset.pid = p.id;
       btn.dataset.lecture = n;
       btn.dataset.kind = 'view';
-      if (chk.thumb_data) {
-        btn.classList.add('has-thumb');
-        var bg = el('span', 'shot-bg');
-        bg.setAttribute('aria-hidden', 'true');
-        var im = document.createElement('img');
-        im.alt = '';
-        im.draggable = false;
-        im.decoding = 'async';
-        im.src = chk.thumb_data;
-        bg.appendChild(im);
-        btn.appendChild(bg);
-      }
       var ck = el('span', 'shot-check');
       ck.innerHTML = ICON_CHECK;
       ck.setAttribute('aria-hidden', 'true');
@@ -1878,6 +1868,167 @@
     toast('로그아웃했어요. 이제 모두의 인증샷만 볼 수 있어요.');
   }
 
+  /* ==========================================================================
+     10-2. 인증샷 온디맨드 로딩 + 기기 캐시
+          · 첫 화면(목록)에는 사진을 싣지 않고, 칸을 눌러 크게 볼 때 한 장만 불러온다.
+          · 한 번 연 사진은 메모리(shotMem) → IndexedDB 에 저장해 다시 누르면 즉시 연다.
+     ========================================================================== */
+  var SHOT_DB = 'hc-shot-cache-v1';
+  var SHOT_STORE = 'shots';
+  var SHOT_CACHE_MAX = 60;
+  var shotMem = Object.create(null);
+  var shotDbPromise = null;
+
+  function shotKey(pid, n) { return String(pid) + ':' + String(n); }
+
+  function openShotDb() {
+    if (!('indexedDB' in window) || !window.indexedDB) return Promise.resolve(null);
+    if (shotDbPromise) return shotDbPromise;
+    shotDbPromise = new Promise(function (resolve) {
+      try {
+        var req = window.indexedDB.open(SHOT_DB, 1);
+        req.onupgradeneeded = function () {
+          var db = req.result;
+          if (!db.objectStoreNames.contains(SHOT_STORE)) db.createObjectStore(SHOT_STORE, { keyPath: 'key' });
+        };
+        req.onsuccess = function () {
+          var db = req.result;
+          try { db.onversionchange = function () { try { db.close(); } catch (e) { /* ignore */ } }; } catch (e) { /* ignore */ }
+          resolve(db);
+        };
+        req.onerror = function () { resolve(null); };
+        req.onblocked = function () { resolve(null); };
+      } catch (e) { resolve(null); }
+    });
+    return shotDbPromise;
+  }
+
+  function idbGetShot(key) {
+    return openShotDb().then(function (db) {
+      if (!db) return null;
+      return new Promise(function (resolve) {
+        try {
+          var tx = db.transaction(SHOT_STORE, 'readonly');
+          var req = tx.objectStore(SHOT_STORE).get(key);
+          req.onsuccess = function () { resolve(req.result || null); };
+          req.onerror = function () { resolve(null); };
+        } catch (e) { resolve(null); }
+      });
+    }).catch(function () { return null; });
+  }
+
+  function idbPutShot(entry) {
+    return openShotDb().then(function (db) {
+      if (!db) return;
+      return new Promise(function (resolve) {
+        try {
+          var tx = db.transaction(SHOT_STORE, 'readwrite');
+          var os = tx.objectStore(SHOT_STORE);
+          os.put(entry);
+          var all = os.getAll();
+          all.onsuccess = function () {
+            var list = all.result || [];
+            if (list.length > SHOT_CACHE_MAX) {
+              list.sort(function (a, b) { return (a.savedAt || 0) - (b.savedAt || 0); });
+              for (var i = 0; i < list.length - SHOT_CACHE_MAX; i++) os.delete(list[i].key);
+            }
+          };
+          tx.oncomplete = function () { resolve(); };
+          tx.onerror = function () { resolve(); };
+          tx.onabort = function () { resolve(); };
+        } catch (e) { resolve(); }
+      });
+    }).catch(function () {});
+  }
+
+  function idbDelShot(key) {
+    return openShotDb().then(function (db) {
+      if (!db) return;
+      return new Promise(function (resolve) {
+        try {
+          var tx = db.transaction(SHOT_STORE, 'readwrite');
+          tx.objectStore(SHOT_STORE).delete(key);
+          tx.oncomplete = function () { resolve(); };
+          tx.onerror = function () { resolve(); };
+          tx.onabort = function () { resolve(); };
+        } catch (e) { resolve(); }
+      });
+    }).catch(function () {});
+  }
+
+  function idbDelShotsOf(pid) {
+    var head = String(pid) + ':';
+    return openShotDb().then(function (db) {
+      if (!db) return;
+      return new Promise(function (resolve) {
+        try {
+          var tx = db.transaction(SHOT_STORE, 'readwrite');
+          var os = tx.objectStore(SHOT_STORE);
+          var keysReq = os.getAllKeys();
+          keysReq.onsuccess = function () {
+            (keysReq.result || []).forEach(function (k) {
+              if (String(k).indexOf(head) === 0) os.delete(k);
+            });
+          };
+          tx.oncomplete = function () { resolve(); };
+          tx.onerror = function () { resolve(); };
+          tx.onabort = function () { resolve(); };
+        } catch (e) { resolve(); }
+      });
+    }).catch(function () {});
+  }
+
+  function idbClearShots() {
+    return openShotDb().then(function (db) {
+      if (!db) return;
+      return new Promise(function (resolve) {
+        try {
+          var tx = db.transaction(SHOT_STORE, 'readwrite');
+          tx.objectStore(SHOT_STORE).clear();
+          tx.oncomplete = function () { resolve(); };
+          tx.onerror = function () { resolve(); };
+          tx.onabort = function () { resolve(); };
+        } catch (e) { resolve(); }
+      });
+    }).catch(function () {});
+  }
+
+  function shotCacheDrop(pid, n) {
+    var key = shotKey(pid, n);
+    delete shotMem[key];
+    idbDelShot(key);
+  }
+
+  function shotCacheDropPid(pid) {
+    var head = String(pid) + ':';
+    Object.keys(shotMem).forEach(function (k) { if (k.indexOf(head) === 0) delete shotMem[k]; });
+    idbDelShotsOf(pid);
+  }
+
+  function shotCacheClear() {
+    Object.keys(shotMem).forEach(function (k) { delete shotMem[k]; });
+    return idbClearShots();
+  }
+
+  /* 목록 메타에 updated_at 이 있으면(최적화 SQL 적용 후) 캐시가 오래됐을 때만 다시 불러온다 */
+  function shotIsFresh(shot, metaUpdatedAt) {
+    if (!shot || !shot.image_data) return false;
+    if (!metaUpdatedAt || !shot.updated_at) return true;
+    return String(shot.updated_at) === String(metaUpdatedAt);
+  }
+
+  function normalizeShot(shot) {
+    // 화면에 필요한 필드만 보관 (예전 서버 응답에 thumb_data 가 섞여 와도 캐시엔 남기지 않는다)
+    return {
+      lecture_no: shot.lecture_no,
+      nickname: shot.nickname,
+      certified_at: shot.certified_at,
+      date_kst: shot.date_kst,
+      updated_at: shot.updated_at || null,
+      image_data: shot.image_data
+    };
+  }
+
   /* 크게 보기 */
   function openViewer(pid, lectureNo) {
     var p = findParticipant(pid);
@@ -1902,36 +2053,73 @@
     loadViewerShot();
   }
 
-  function loadViewerShot() {
+  function showViewerShot(pid, lectureNo, shot) {
+    view.shot = shot;
+    var img = $('viewerImg');
+    img.src = shot.image_data;
+    img.hidden = false;
+    $('viewerSpin').hidden = true;
+    var ms = parseTime(shot.certified_at);
+    var ymd = kstYmd(ms);
+    var kb = Math.max(1, Math.round(shot.image_data.length * 0.75 / 1024));
+    var parts = ['인증일 ' + shortYmd(ymd) + '(' + DOW[ymdDow(ymd)] + ') ' + kstClock(ms), '원본 ' + kb + 'KB로 자동 압축됨'];
+    var isMine = state.me && state.me.id === pid;
+    var locked = false;
+    if (isMine) {
+      var me = myParticipant();
+      locked = isParticipantLocked(me);
+      if (locked) parts.push('완강 실패로 잠긴 계정이라 수정할 수 없어요');
+    }
+    $('viewerMeta').textContent = parts.join(' · ');
+    $('viewerReplace').hidden = !(isMine && !locked);
+    $('viewerDelete').hidden = !(isMine && !locked);
+    $('viewerConfirm').hidden = true;
+  }
+
+  function viewerCheckMeta(pid, n) {
+    var p = findParticipant(pid);
+    if (!p || !p.checks) return null;
+    for (var i = 0; i < p.checks.length; i++) if (p.checks[i].lecture_no === n) return p.checks[i];
+    return null;
+  }
+
+  function loadViewerShot(force) {
     var pid = view.pid;
     var n = view.lectureNo;
     if (pid == null || n == null) return;
-    store().getShot(state.pass, pid, n).then(function (shot) {
-      if (view.pid !== pid || view.lectureNo !== n) return;
-      view.shot = shot;
-      var img = $('viewerImg');
-      img.src = shot.image_data;
-      img.hidden = false;
-      $('viewerSpin').hidden = true;
-      var ms = parseTime(shot.certified_at);
-      var ymd = kstYmd(ms);
-      var kb = Math.max(1, Math.round(shot.image_data.length * 0.75 / 1024));
-      var parts = ['인증일 ' + shortYmd(ymd) + '(' + DOW[ymdDow(ymd)] + ') ' + kstClock(ms), '원본 ' + kb + 'KB로 자동 압축됨'];
-      var isMine = state.me && state.me.id === pid;
-      var locked = false;
-      if (isMine) {
-        var me = myParticipant();
-        locked = isParticipantLocked(me);
-        if (locked) parts.push('완강 실패로 잠긴 계정이라 수정할 수 없어요');
+    var token = (view.loadToken = (view.loadToken || 0) + 1);
+    var key = shotKey(pid, n);
+    var meta = viewerCheckMeta(pid, n);
+    var metaUpdated = meta ? meta.updated_at : null;
+
+    function current() { return view.pid === pid && view.lectureNo === n && view.loadToken === token; }
+    function use(shot) { if (current()) showViewerShot(pid, n, shot); }
+
+    if (force) shotCacheDrop(pid, n);
+
+    var mem = shotMem[key];
+    if (!force && shotIsFresh(mem, metaUpdated)) { use(mem); return; }
+
+    $('viewerSpin').hidden = false;
+    idbGetShot(key).then(function (rec) {
+      if (!current()) return;
+      var cached = rec && rec.shot ? normalizeShot(rec.shot) : null;
+      if (!force && shotIsFresh(cached, metaUpdated)) {
+        shotMem[key] = cached;
+        use(cached);
+        return;
       }
-      $('viewerMeta').textContent = parts.join(' · ');
-      $('viewerReplace').hidden = !(isMine && !locked);
-      $('viewerDelete').hidden = !(isMine && !locked);
-      $('viewerConfirm').hidden = true;
-    }).catch(function (err) {
-      if (view.pid !== pid || view.lectureNo !== n) return;
-      $('viewerSpin').hidden = true;
-      $('viewerMeta').textContent = errMessage(err, '인증샷을 불러오지 못했어요.');
+      return store().getShot(state.pass, pid, n).then(function (shot) {
+        if (!current() || !shot) return;
+        var clean = normalizeShot(shot);
+        shotMem[key] = clean;
+        idbPutShot({ key: key, pid: pid, lectureNo: n, savedAt: Date.now(), shot: clean });
+        use(clean);
+      }).catch(function (err) {
+        if (!current()) return;
+        $('viewerSpin').hidden = true;
+        $('viewerMeta').textContent = errMessage(err, '인증샷을 불러오지 못했어요.');
+      });
     });
   }
 
@@ -1958,6 +2146,7 @@
     setBusy(true, 'viewerDeleteYes', '지우는 중…');
     store().deleteShot(state.pass, state.me.nickname, state.me.pw, n).then(function () {
       setBusy(false, 'viewerDeleteYes');
+      shotCacheDrop(state.me.id, n);
       closeModal();
       toast(n + '강 인증샷을 지웠어요.', 'ok');
       return refreshRoom().catch(function (err) { toast(errMessage(err, '목록을 새로 불러오지 못했어요.'), 'error', 3600); });
@@ -2195,6 +2384,7 @@
       btn.disabled = true;
       store().adminDeleteParticipant(state.pass, state.adminPw, pid).then(function () {
         adminState.pendingDeletePerson = null;
+        shotCacheDropPid(pid);
         toast(p.nickname + ' 님과 인증샷·메세지를 지웠어요.', 'ok', 3200);
         if (state.me && state.me.id === pid) setMe(null);
         return refreshRoom();
@@ -2379,9 +2569,10 @@
       return store().uploadShot(state.pass, state.me.nickname, state.me.pw, n, out.full, out.thumb);
     }).then(function (res) {
       var lbl = shortYmd(res.date_kst || kstYmd(parseTime(res.certified_at)));
+      shotCacheDrop(state.me.id, n); // 바뀐 사진은 캐시를 비우고 새로 받는다
       toast(n + '강 인증 완료 · ' + lbl + ' 인증', 'ok', 3000);
       return refreshRoom().then(function () {
-        if (!$('modalBackdrop').hidden && !$('sheetViewer').hidden && view.lectureNo === n) loadViewerShot();
+        if (!$('modalBackdrop').hidden && !$('sheetViewer').hidden && view.lectureNo === n) loadViewerShot(true);
       }).catch(function (err) {
         toast(errMessage(err, '목록을 새로 불러오지 못했어요.'), 'error', 3600);
       });
@@ -2414,6 +2605,7 @@
       // 데모 초기화(코너의 링크) — 표를 다시 그릴 때마다 새로 만들어지므로 여기서 위임 처리한다
       if (e.target && e.target.closest && e.target.closest('#demoReset')) {
         try { localStorage.removeItem(KEYS.demoRoom); } catch (e2) { /* ignore */ }
+        shotCacheClear();
         setMe(null);
         refreshRoom().then(function () { toast('데모 데이터를 처음 상태로 되돌렸어요.'); })
           .catch(function (err) { toast(errMessage(err, '초기화하지 못했어요.'), 'error'); });
@@ -2536,7 +2728,8 @@
     view: view,
     refreshRoom: refreshRoom,
     renderAll: renderAll,
-    resetDemo: function () { try { localStorage.removeItem(KEYS.demoRoom); } catch (e) { /* ignore */ } },
+    shotCache: { mem: shotMem, key: shotKey, drop: shotCacheDrop, dropPid: shotCacheDropPid, clear: shotCacheClear },
+    resetDemo: function () { try { localStorage.removeItem(KEYS.demoRoom); } catch (e) { /* ignore */ } shotCacheClear(); },
     KEYS: KEYS
   };
 

@@ -507,7 +507,7 @@ button, input, select { font: inherit; color: inherit; }
 
 .lecture-row:hover .lecture { background: #fbf7ec; }
 
-/* 셀 — 완료 칸은 ✓ + 인증 날짜, 그 뒤로 인증샷 썸네일이 흐리게 배경으로 깔림. 누르면 크게 보기 */
+/* 셀 — 사진은 표에 그리지 않고 ✓ + 인증 날짜만 표시, 누르면 크게 보기 */
 td.cell {
   padding: 3px; text-align: center; vertical-align: middle;
   background: var(--card);
@@ -521,7 +521,6 @@ td.cell.locked-col .shot.done { filter: saturate(.6); opacity: .82; }
   width: 100%; height: 37px; padding: 0 3px;
   border: 1.5px solid transparent; border-radius: 9px;
   background: var(--card); color: var(--ink); cursor: pointer;
-  overflow: hidden; isolation: isolate;
   -webkit-tap-highlight-color: transparent;
   -webkit-touch-callout: none;
   transition: filter .15s, background .15s, border-color .15s, transform .08s;
@@ -539,39 +538,9 @@ td.cell.locked-col .shot.done { filter: saturate(.6); opacity: .82; }
 .shot.done:hover { filter: brightness(.975); }
 .shot.done:active { transform: scale(.98); }
 
-/* 사진이 올라간 완료 칸 — 썸네일을 칸 안에 꽉 차게(cover) 흐리게 깔고, 오버레이로 색감·가독성 유지 */
-.shot .shot-bg {
-  position: absolute; inset: 0; z-index: 0; display: block;
-  border-radius: inherit; overflow: hidden; pointer-events: none;
-}
-.shot .shot-bg img {
-  position: absolute; left: 50%; top: 50%;
-  width: 124%; height: 124%; max-width: none; max-height: none;
-  transform: translate(-50%, -50%);
-  object-fit: cover; object-position: center 42%;
-  opacity: .48; filter: blur(.9px) saturate(.95) contrast(.98);
-  display: block; pointer-events: none; -webkit-user-drag: none; user-select: none;
-}
-.shot.done.has-thumb::after {
-  content: ""; position: absolute; inset: 0; z-index: 1; border-radius: inherit;
-  pointer-events: none;
-  background: radial-gradient(130% 150% at 50% 50%, rgba(220, 246, 231, .28) 0%, rgba(220, 246, 231, .11) 58%, rgba(255, 255, 255, 0) 100%);
-  /* 테두리 두껍게: 기존 1px 테두리 안쪽에 1.5px 같은 톤 링을 더해 2.5px 로 보이게 (레이아웃 영향 없음) */
-  box-shadow: inset 0 0 0 1.5px #2a9a62;
-}
-.shot.done.has-thumb { border-color: #2a9a62; }
-.shot.done.has-thumb .shot-check,
-.shot.done.has-thumb .shot-date { position: relative; z-index: 2; }
-.shot.done.has-thumb .shot-date { text-shadow: 0 1px 0 rgba(255, 255, 255, .92), 0 0 5px rgba(255, 255, 255, .8); }
-
 /* 내 완료 칸 — 산뜻한 연보라 */
 td.cell.me-col .shot.done { background: #e6e1ff; border-color: #beb4fa; color: #342a9e; }
 td.cell.me-col .shot.done .shot-check { background: var(--accent); }
-td.cell.me-col .shot.done.has-thumb { border-color: var(--accent); }
-td.cell.me-col .shot.done.has-thumb::after {
-  background: radial-gradient(130% 150% at 50% 50%, rgba(230, 225, 255, .30) 0%, rgba(230, 225, 255, .12) 58%, rgba(255, 255, 255, 0) 100%);
-  box-shadow: inset 0 0 0 1.5px var(--accent);
-}
 
 /* 빈 칸(내 칸) — ＋ 로 인증샷 올리기 */
 .shot.empty {
