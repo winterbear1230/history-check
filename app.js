@@ -1408,6 +1408,8 @@
     var open = !!state.notesOpen;
     $('notesBody').hidden = !open;
     $('notesToggle').setAttribute('aria-expanded', open ? 'true' : 'false');
+    var toggleLabel = $('notesToggleLabel');
+    if (toggleLabel) toggleLabel.textContent = open ? '접기' : '펼치기';
     $('notesPanel').classList.toggle('open', open);
     if (open) {
       renderNoteForm();

@@ -8,7 +8,7 @@
 <meta name="theme-color" content="#f4f0e6">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="manifest" href="manifest.json">
-<link rel="stylesheet" href="styles.css?v=9">
+<link rel="stylesheet" href="styles.css?v=10">
 </head>
 <body>
 
@@ -84,7 +84,10 @@
     <button id="notesToggle" class="notes-toggle" type="button" aria-expanded="false" aria-controls="notesBody">
       <span class="notes-toggle-title"><span class="notes-emoji" aria-hidden="true">💌</span> 메세지 <span id="notesCount" class="notes-count">0</span></span>
       <span id="notesPeek" class="notes-peek"></span>
-      <span class="notes-chevron" aria-hidden="true">▾</span>
+      <span class="notes-toggle-cta">
+        <span id="notesToggleLabel" class="notes-toggle-label">펼치기</span>
+        <span class="notes-chevron" aria-hidden="true">▾</span>
+      </span>
     </button>
     <div id="notesBody" class="notes-body" hidden>
       <div id="notesFormWrap" class="notes-form-wrap"></div>
@@ -229,6 +232,6 @@
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
 <script src="config.js?v=6"></script>
-<script src="app.js?v=9"></script>
+<script src="app.js?v=10"></script>
 </body>
 </html>
